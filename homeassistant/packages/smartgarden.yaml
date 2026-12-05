@@ -1,0 +1,343 @@
+# =====================================================================
+#  Smart Garden – Home Assistant Package
+#  Kalibrierung Füllstand (VL6180), Füllstand in Liter/%, EC-Bewertung
+#
+#  Installation: siehe README.md
+#  Mehrere Gärten / anderer Gerätename: in DIESER Datei und im Dashboard
+#  "smartgarden_" durch den eigenen Präfix ersetzen (z. B. "kueche_garden_").
+# =====================================================================
+
+homeassistant:
+  customize:
+    sensor.smartgarden_water_distance_avg:
+      friendly_name: "Smart Garden Wasserdistanz (geglättet)"
+      icon: mdi:arrow-expand-vertical
+
+# ---------------------------------------------------------------------
+#  Helfer
+# ---------------------------------------------------------------------
+input_number:
+  smartgarden_tank_capacity:
+    name: "Smart Garden Beckenvolumen"
+    icon: mdi:cup-water
+    min: 1
+    max: 20
+    step: 0.5
+    unit_of_measurement: L
+    mode: box
+
+  smartgarden_refill_warning:
+    name: "Smart Garden Nachfüll-Warnung ab"
+    icon: mdi:water-alert
+    min: 0
+    max: 100
+    step: 5
+    unit_of_measurement: "%"
+    mode: slider
+
+  smartgarden_ec_min:
+    name: "Smart Garden EC Minimum"
+    icon: mdi:flask-outline
+    min: 0
+    max: 4
+    step: 0.1
+    unit_of_measurement: mS/cm
+    mode: box
+
+  smartgarden_ec_max:
+    name: "Smart Garden EC Maximum"
+    icon: mdi:flask
+    min: 0
+    max: 4
+    step: 0.1
+    unit_of_measurement: mS/cm
+    mode: box
+
+  # Kalibrierpunkte: gemessene Distanz (mm) bei 0 … 7 Liter Füllung.
+  # 0 = Punkt nicht kalibriert (wird ignoriert).
+  smartgarden_cal_0l: &calpoint
+    name: "Smart Garden Kalibrierung 0 L"
+    icon: mdi:ruler
+    min: 0
+    max: 300
+    step: 0.1
+    unit_of_measurement: mm
+    mode: box
+  smartgarden_cal_1l:
+    <<: *calpoint
+    name: "Smart Garden Kalibrierung 1 L"
+  smartgarden_cal_2l:
+    <<: *calpoint
+    name: "Smart Garden Kalibrierung 2 L"
+  smartgarden_cal_3l:
+    <<: *calpoint
+    name: "Smart Garden Kalibrierung 3 L"
+  smartgarden_cal_4l:
+    <<: *calpoint
+    name: "Smart Garden Kalibrierung 4 L"
+  smartgarden_cal_5l:
+    <<: *calpoint
+    name: "Smart Garden Kalibrierung 5 L"
+  smartgarden_cal_6l:
+    <<: *calpoint
+    name: "Smart Garden Kalibrierung 6 L"
+  smartgarden_cal_7l:
+    <<: *calpoint
+    name: "Smart Garden Kalibrierung 7 L"
+
+  # Aktueller Schritt des Kalibrier-Assistenten (= Liter im Becken)
+  smartgarden_cal_step:
+    name: "Smart Garden Kalibrierschritt"
+    icon: mdi:numeric
+    min: 0
+    max: 7
+    step: 1
+    mode: box
+
+input_boolean:
+  smartgarden_calibration_active:
+    name: "Smart Garden Kalibrierung läuft"
+    icon: mdi:tune-vertical
+
+# ---------------------------------------------------------------------
+#  Geglättete Distanz (Wellen/Rauschen herausfiltern)
+# ---------------------------------------------------------------------
+sensor:
+  - platform: statistics
+    # Name bestimmt die Entity-ID; der Anzeigename kommt aus "customize" oben.
+    name: "smartgarden_water_distance_avg"
+    unique_id: smartgarden_water_distance_avg
+    entity_id: sensor.smartgarden_water_distance
+    state_characteristic: mean
+    max_age:
+      seconds: 60
+    sampling_size: 30
+    precision: 1
+
+# ---------------------------------------------------------------------
+#  Template-Sensoren
+# ---------------------------------------------------------------------
+template:
+  - sensor:
+      - name: "Smart Garden Wasservolumen"
+        unique_id: smartgarden_water_volume
+        default_entity_id: sensor.smartgarden_water_volume
+        icon: mdi:cup-water
+        unit_of_measurement: L
+        device_class: volume_storage
+        state_class: measurement
+        availability: >
+          {{ has_value('sensor.smartgarden_water_distance_avg')
+             or has_value('sensor.smartgarden_water_distance') }}
+        state: >
+          {% set d = states('sensor.smartgarden_water_distance_avg') | float(none) %}
+          {% if d is none %}{% set d = states('sensor.smartgarden_water_distance') | float(none) %}{% endif %}
+          {% set ns = namespace(pts=[]) %}
+          {% for i in range(0, 8) %}
+            {% set v = states('input_number.smartgarden_cal_' ~ i ~ 'l') | float(0) %}
+            {% if v > 0 %}{% set ns.pts = ns.pts + [[v, i]] %}{% endif %}
+          {% endfor %}
+          {% set p = ns.pts | sort(attribute='0') %}
+          {% if d is none or p | length < 2 %}
+            {{ none }}
+          {% else %}
+            {# p: aufsteigende Distanz = absteigendes Volumen; stückweise linear #}
+            {% set r = namespace(v=none) %}
+            {% for k in range(p | length - 1) %}
+              {% set a = p[k] %}{% set b = p[k + 1] %}
+              {% if r.v is none and (d <= b[0] or loop.last) and (b[0] - a[0]) != 0 %}
+                {% set r.v = a[1] + (d - a[0]) * (b[1] - a[1]) / (b[0] - a[0]) %}
+              {% endif %}
+            {% endfor %}
+            {% set cap = states('input_number.smartgarden_tank_capacity') | float(7) %}
+            {{ ([[r.v, 0] | max, cap] | min) | round(2) if r.v is not none else none }}
+          {% endif %}
+
+      - name: "Smart Garden Füllstand"
+        unique_id: smartgarden_water_level
+        default_entity_id: sensor.smartgarden_water_level
+        icon: mdi:waves-arrow-up
+        unit_of_measurement: "%"
+        state_class: measurement
+        availability: "{{ has_value('sensor.smartgarden_water_volume') }}"
+        state: >
+          {% set cap = states('input_number.smartgarden_tank_capacity') | float(7) %}
+          {{ (states('sensor.smartgarden_water_volume') | float(0) / cap * 100) | round(0) }}
+
+      - name: "Smart Garden Nährstoffstatus"
+        unique_id: smartgarden_nutrient_status
+        default_entity_id: sensor.smartgarden_nutrient_status
+        icon: mdi:sprout
+        availability: "{{ has_value('sensor.smartgarden_ec') }}"
+        state: >
+          {% set ec = states('sensor.smartgarden_ec') | float(0) %}
+          {% set lo = states('input_number.smartgarden_ec_min') | float(1.0) %}
+          {% set hi = states('input_number.smartgarden_ec_max') | float(1.6) %}
+          {% if ec < 0.2 %}Nur Wasser / Sonde trocken?
+          {% elif ec < lo %}Zu niedrig – Dünger nachgeben
+          {% elif ec > hi %}Zu hoch – mit Wasser verdünnen
+          {% else %}Optimal{% endif %}
+
+      - name: "Smart Garden Uhrabweichung"
+        unique_id: smartgarden_clock_drift
+        default_entity_id: sensor.smartgarden_clock_drift
+        icon: mdi:clock-alert-outline
+        unit_of_measurement: s
+        availability: "{{ has_value('sensor.smartgarden_device_time') }}"
+        # Hinweis: Wert ist nur so genau wie das Sendeintervall der Gerätezeit.
+        state: >
+          {{ (as_timestamp(states('sensor.smartgarden_device_time'))
+              - as_timestamp(states.sensor.smartgarden_device_time.last_updated)) | round(0) }}
+
+    binary_sensor:
+      - name: "Smart Garden Wasser nachfüllen"
+        unique_id: smartgarden_refill_needed
+        default_entity_id: binary_sensor.smartgarden_refill_needed
+        device_class: problem
+        icon: mdi:water-alert
+        availability: "{{ has_value('sensor.smartgarden_water_level') }}"
+        state: >
+          {{ states('sensor.smartgarden_water_level') | float(100)
+             <= states('input_number.smartgarden_refill_warning') | float(25) }}
+
+      - name: "Smart Garden Lichtpause aktiv"
+        unique_id: smartgarden_light_paused
+        default_entity_id: binary_sensor.smartgarden_light_paused
+        icon: mdi:lightbulb-off-outline
+        state: "{{ states('number.smartgarden_light_pause') | float(0) > 0 }}"
+
+# ---------------------------------------------------------------------
+#  Kalibrier-Assistent
+# ---------------------------------------------------------------------
+script:
+  smartgarden_cal_start:
+    alias: "Smart Garden: Kalibrierung starten"
+    icon: mdi:play
+    sequence:
+      - action: input_number.set_value
+        target: { entity_id: input_number.smartgarden_cal_step }
+        data: { value: 0 }
+      - action: input_boolean.turn_on
+        target: { entity_id: input_boolean.smartgarden_calibration_active }
+
+  smartgarden_cal_save:
+    alias: "Smart Garden: Messpunkt speichern"
+    icon: mdi:content-save
+    sequence:
+      - variables:
+          step: "{{ states('input_number.smartgarden_cal_step') | int(0) }}"
+          dist: >
+            {{ states('sensor.smartgarden_water_distance_avg')
+               | float(states('sensor.smartgarden_water_distance') | float(0)) }}
+      - if: "{{ dist | float(0) <= 0 }}"
+        then:
+          - action: persistent_notification.create
+            data:
+              title: "Smart Garden Kalibrierung"
+              message: "Kein gültiger Messwert vom Füllstandssensor. Ist der Garten online?"
+          - stop: "Kein Messwert"
+      - action: input_number.set_value
+        target:
+          entity_id: "input_number.smartgarden_cal_{{ step }}l"
+        data:
+          value: "{{ dist }}"
+      - action: script.smartgarden_cal_next
+        data: {}
+
+  smartgarden_cal_skip:
+    alias: "Smart Garden: Messpunkt überspringen"
+    icon: mdi:skip-next
+    sequence:
+      - action: input_number.set_value
+        target:
+          entity_id: "input_number.smartgarden_cal_{{ states('input_number.smartgarden_cal_step') | int(0) }}l"
+        data: { value: 0 }
+      - action: script.smartgarden_cal_next
+        data: {}
+
+  smartgarden_cal_next:
+    alias: "Smart Garden: Nächster Kalibrierschritt"
+    mode: queued
+    sequence:
+      - if: "{{ states('input_number.smartgarden_cal_step') | int(0) >= 7 }}"
+        then:
+          - action: input_boolean.turn_off
+            target: { entity_id: input_boolean.smartgarden_calibration_active }
+          - action: persistent_notification.create
+            data:
+              title: "Smart Garden Kalibrierung abgeschlossen"
+              message: >
+                Die Füllstandsmessung ist kalibriert. Aktuelles Volumen:
+                {{ states('sensor.smartgarden_water_volume') }} L.
+        else:
+          - action: input_number.increment
+            target: { entity_id: input_number.smartgarden_cal_step }
+
+  smartgarden_cal_abort:
+    alias: "Smart Garden: Kalibrierung abbrechen"
+    icon: mdi:close
+    sequence:
+      - action: input_boolean.turn_off
+        target: { entity_id: input_boolean.smartgarden_calibration_active }
+
+  smartgarden_light_pause:
+    alias: "Smart Garden: Licht pausieren"
+    icon: mdi:movie-open
+    fields:
+      minutes:
+        name: Minuten
+        default: 120
+        selector:
+          number: { min: 0, max: 720, step: 15, unit_of_measurement: min }
+    sequence:
+      - action: number.set_value
+        target: { entity_id: number.smartgarden_light_pause }
+        data: { value: "{{ minutes | int(120) }}" }
+
+# ---------------------------------------------------------------------
+#  Benachrichtigung bei niedrigem Wasserstand (optional)
+# ---------------------------------------------------------------------
+automation:
+  # Setzt beim allerersten Start sinnvolle Standardwerte (Helfer starten sonst auf ihrem Minimum).
+  - id: smartgarden_defaults
+    alias: "Smart Garden: Standardwerte setzen"
+    mode: single
+    triggers:
+      - trigger: homeassistant
+        event: start
+    actions:
+      - if: "{{ states('input_number.smartgarden_tank_capacity') | float(0) <= 1 }}"
+        then:
+          - action: input_number.set_value
+            target: { entity_id: input_number.smartgarden_tank_capacity }
+            data: { value: 7 }
+      - if: "{{ states('input_number.smartgarden_refill_warning') | float(0) == 0 }}"
+        then:
+          - action: input_number.set_value
+            target: { entity_id: input_number.smartgarden_refill_warning }
+            data: { value: 25 }
+      - if: "{{ states('input_number.smartgarden_ec_max') | float(0) == 0 }}"
+        then:
+          - action: input_number.set_value
+            target: { entity_id: input_number.smartgarden_ec_min }
+            data: { value: 1.0 }
+          - action: input_number.set_value
+            target: { entity_id: input_number.smartgarden_ec_max }
+            data: { value: 1.6 }
+
+  - id: smartgarden_refill_notification
+    alias: "Smart Garden: Wasser nachfüllen"
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.smartgarden_refill_needed
+        to: "on"
+        for: { minutes: 10 }
+    actions:
+      - action: persistent_notification.create
+        data:
+          notification_id: smartgarden_refill
+          title: "Smart Garden"
+          message: >
+            Der Wasserstand ist niedrig ({{ states('sensor.smartgarden_water_volume') }} L,
+            {{ states('sensor.smartgarden_water_level') }} %). Bitte Wasser nachfüllen.

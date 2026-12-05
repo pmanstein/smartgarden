@@ -1,0 +1,415 @@
+# =====================================================================
+#  Smart Garden – Dashboard-Vorlage (Lovelace, Sections-Ansicht)
+#  Einfügen: Einstellungen → Dashboards → Dashboard hinzufügen → "Neues
+#  Dashboard von Grund auf" → ⋮ → Bearbeiten → ⋮ → Raw-Konfigurationseditor
+#  → gesamten Inhalt ersetzen. Nur Standard-Karten, keine HACS-Abhängigkeit.
+#  Anderer Gerätename: "smartgarden_" überall durch eigenen Präfix ersetzen.
+# =====================================================================
+title: Smart Garden
+views:
+  - title: Garten
+    path: garten
+    icon: mdi:sprout
+    type: sections
+    max_columns: 3
+    badges:
+      - type: entity
+        entity: sensor.smartgarden_temperature
+        show_name: false
+      - type: entity
+        entity: sensor.smartgarden_humidity
+        show_name: false
+      - type: entity
+        entity: binary_sensor.smartgarden_refill_needed
+        visibility:
+          - condition: state
+            entity: binary_sensor.smartgarden_refill_needed
+            state: "on"
+      - type: entity
+        entity: update.smartgarden_firmware
+        visibility:
+          - condition: state
+            entity: update.smartgarden_firmware
+            state: "on"
+    sections:
+      # ------------------------------------------------------------ Licht
+      - type: grid
+        cards:
+          - type: heading
+            heading: Licht
+            icon: mdi:led-strip-variant
+          - type: tile
+            entity: light.smartgarden_light
+            name: LED-Leiste
+            vertical: false
+            features_position: bottom
+            features:
+              - type: light-brightness
+            grid_options: { columns: 12 }
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: switch.smartgarden_schedule
+                name: Zeitplan aktiv
+              - entity: time.smartgarden_light_on
+                name: Licht an um
+                icon: mdi:weather-sunset-up
+              - entity: time.smartgarden_light_off
+                name: Licht aus um
+                icon: mdi:weather-sunset-down
+            grid_options: { columns: 12 }
+
+          # ---- Lichtpause ("Filmabend")
+          - type: heading
+            heading: Licht kurz ausschalten
+            heading_style: subtitle
+          - type: markdown
+            visibility:
+              - condition: state
+                entity: binary_sensor.smartgarden_light_paused
+                state: "on"
+            content: >
+              🎬 **Licht pausiert** – geht automatisch wieder an um
+              **{{ as_timestamp(states('sensor.smartgarden_light_pause_until'), 0)
+                   | timestamp_custom('%H:%M') }} Uhr**
+              (noch {{ states('number.smartgarden_light_pause') | int(0) }} min).
+            grid_options: { columns: 12 }
+          - type: button
+            name: 30 min
+            icon: mdi:timer-sand
+            tap_action: &pause
+              action: perform-action
+              perform_action: number.set_value
+              target: { entity_id: number.smartgarden_light_pause }
+              data: { value: 30 }
+            grid_options: { columns: 3, rows: 2 }
+          - type: button
+            name: 1 Std
+            icon: mdi:timer-sand
+            tap_action:
+              <<: *pause
+              data: { value: 60 }
+            grid_options: { columns: 3, rows: 2 }
+          - type: button
+            name: 2 Std
+            icon: mdi:movie-open
+            tap_action:
+              <<: *pause
+              data: { value: 120 }
+            grid_options: { columns: 3, rows: 2 }
+          - type: button
+            name: 3 Std
+            icon: mdi:timer-sand
+            tap_action:
+              <<: *pause
+              data: { value: 180 }
+            grid_options: { columns: 3, rows: 2 }
+          - type: button
+            name: Pause beenden
+            icon: mdi:lightbulb-on
+            visibility:
+              - condition: state
+                entity: binary_sensor.smartgarden_light_paused
+                state: "on"
+            tap_action:
+              <<: *pause
+              data: { value: 0 }
+            grid_options: { columns: 12, rows: 1 }
+
+      # ------------------------------------------------------------ Wasser
+      - type: grid
+        cards:
+          - type: heading
+            heading: Wasser
+            icon: mdi:water
+          - type: markdown
+            visibility:
+              - condition: state
+                entity: sensor.smartgarden_water_volume
+                state: unavailable
+            content: >
+              ⚠️ **Füllstand noch nicht kalibriert.** Öffne unten
+              „Füllstand kalibrieren“ und folge dem Assistenten (ca. 10 Minuten,
+              du brauchst einen Messbecher).
+            grid_options: { columns: 12 }
+          - type: gauge
+            entity: sensor.smartgarden_water_level
+            name: Füllstand
+            min: 0
+            max: 100
+            needle: true
+            severity: { red: 0, yellow: 20, green: 40 }
+            grid_options: { columns: 6 }
+          - type: tile
+            entity: sensor.smartgarden_water_volume
+            name: Wasser im Becken
+            vertical: true
+            grid_options: { columns: 6, rows: 2 }
+          - type: gauge
+            entity: sensor.smartgarden_ec
+            name: EC (Nährstoffe)
+            min: 0
+            max: 3
+            needle: true
+            # Grün = typischer Bereich für Küchenkräuter (1,0–1,6 mS/cm)
+            segments:
+              - { from: 0, color: "#db4437" }
+              - { from: 0.8, color: "#ffa600" }
+              - { from: 1.0, color: "#43a047" }
+              - { from: 1.6, color: "#ffa600" }
+              - { from: 2.2, color: "#db4437" }
+            grid_options: { columns: 6 }
+          - type: tile
+            entity: sensor.smartgarden_nutrient_status
+            name: Bewertung
+            vertical: true
+            grid_options: { columns: 6, rows: 2 }
+          - type: tile
+            entity: sensor.smartgarden_tds
+            name: TDS (ppm, 500er-Skala)
+            grid_options: { columns: 12, rows: 1 }
+          - type: history-graph
+            title: Verlauf (48 h)
+            hours_to_show: 48
+            entities:
+              - entity: sensor.smartgarden_water_volume
+                name: Wasser (L)
+              - entity: sensor.smartgarden_ec
+                name: EC (mS/cm)
+            grid_options: { columns: 12 }
+
+      # ------------------------------------------------------------ Klima & System
+      - type: grid
+        cards:
+          - type: heading
+            heading: Klima
+            icon: mdi:thermometer
+          - type: tile
+            entity: sensor.smartgarden_temperature
+            name: Lufttemperatur
+            grid_options: { columns: 6 }
+          - type: tile
+            entity: sensor.smartgarden_humidity
+            name: Luftfeuchte
+            grid_options: { columns: 6 }
+
+          - type: heading
+            heading: Gerät
+            icon: mdi:chip
+          - type: tile
+            entity: update.smartgarden_firmware
+            name: Firmware
+            grid_options: { columns: 12 }
+          - type: button
+            name: Update jetzt installieren
+            icon: mdi:download
+            visibility:
+              - condition: state
+                entity: update.smartgarden_firmware
+                state: "on"
+            tap_action:
+              action: perform-action
+              perform_action: update.install
+              target: { entity_id: update.smartgarden_firmware }
+              confirmation:
+                text: >
+                  Firmware-Update jetzt installieren? Der Garten startet dabei
+                  neu, das Licht geht kurz aus.
+            grid_options: { columns: 12, rows: 1 }
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: sensor.smartgarden_device_time
+                name: Uhrzeit im Garten
+                format: time
+              - entity: sensor.smartgarden_clock_drift
+                name: Abweichung
+              - entity: button.smartgarden_sync_time
+                name: Uhrzeit synchronisieren
+              - entity: button.smartgarden_check_update
+                name: Nach Updates suchen
+              - entity: sensor.smartgarden_wifi_signal
+                name: WLAN-Signal
+              - entity: sensor.smartgarden_ip
+                name: IP-Adresse
+              - entity: button.smartgarden_restart
+                name: Neustart
+            grid_options: { columns: 12 }
+
+  # ==================================================================
+  #  Einstellungen & Kalibrierung
+  # ==================================================================
+  - title: Einstellungen
+    path: einstellungen
+    icon: mdi:tune
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Füllstand kalibrieren
+            icon: mdi:ruler
+          # ---- Startbildschirm
+          - type: markdown
+            visibility:
+              - condition: state
+                entity: input_boolean.smartgarden_calibration_active
+                state: "off"
+            content: >
+              Der Sensor misst den **Abstand zur Wasseroberfläche** in mm.
+              Weil der GN-Behälter schräge Wände hat, wird er Liter für Liter
+              eingemessen.
+
+
+              **Du brauchst:** einen Messbecher (1 L) und ca. 10 Minuten.
+
+
+              1. Pflanzeneinsatz/Deckel so aufsetzen wie im Betrieb.
+
+              2. Becken komplett leeren und abtrocknen.
+
+              3. „Kalibrierung starten“ drücken und den Schritten folgen.
+
+
+              Aktuell gemessen: **{{ states('sensor.smartgarden_water_distance_avg') }} mm**
+              · berechnet: **{{ states('sensor.smartgarden_water_volume') }} L**
+            grid_options: { columns: 12 }
+          - type: button
+            name: Kalibrierung starten
+            icon: mdi:play
+            visibility:
+              - condition: state
+                entity: input_boolean.smartgarden_calibration_active
+                state: "off"
+            tap_action:
+              action: perform-action
+              perform_action: script.smartgarden_cal_start
+              confirmation:
+                text: Ist das Becken leer und der Einsatz aufgesetzt?
+            grid_options: { columns: 12, rows: 1 }
+          # ---- Assistent läuft
+          - type: markdown
+            visibility:
+              - condition: state
+                entity: input_boolean.smartgarden_calibration_active
+                state: "on"
+            content: >
+              {% set step = states('input_number.smartgarden_cal_step') | int(0) %}
+              ## Schritt {{ step + 1 }} von 8 – **{{ step }} Liter**
+
+              {% if step == 0 %}
+              Das Becken ist **leer**. Warte ca. 30 Sekunden, bis sich der
+              Messwert beruhigt hat, und drücke dann „Messpunkt speichern“.
+
+              *Hinweis:* Zeigt der Sensor bei leerem Becken keinen sinnvollen
+              Wert (außerhalb seiner Reichweite), drücke „Überspringen“.
+              {% else %}
+              Gieße **genau 1 Liter** Wasser nach (insgesamt jetzt **{{ step }} L**).
+              Warte ca. 30 Sekunden, bis die Wasseroberfläche ruhig ist, und
+              drücke dann „Messpunkt speichern“.
+              {% endif %}
+
+              {% if step == 7 %}
+              Falls 7 L dein Becken überlaufen lassen würden: „Überspringen“.
+              {% endif %}
+
+
+              Aktueller Messwert (60-s-Mittel):
+              **{{ states('sensor.smartgarden_water_distance_avg') }} mm**
+              (live: {{ states('sensor.smartgarden_water_distance') }} mm)
+            grid_options: { columns: 12 }
+          - type: button
+            name: Messpunkt speichern
+            icon: mdi:content-save
+            visibility: &cal_on
+              - condition: state
+                entity: input_boolean.smartgarden_calibration_active
+                state: "on"
+            tap_action:
+              action: perform-action
+              perform_action: script.smartgarden_cal_save
+            grid_options: { columns: 6, rows: 2 }
+          - type: button
+            name: Überspringen
+            icon: mdi:skip-next
+            visibility: *cal_on
+            tap_action:
+              action: perform-action
+              perform_action: script.smartgarden_cal_skip
+            grid_options: { columns: 3, rows: 2 }
+          - type: button
+            name: Abbrechen
+            icon: mdi:close
+            visibility: *cal_on
+            tap_action:
+              action: perform-action
+              perform_action: script.smartgarden_cal_abort
+            grid_options: { columns: 3, rows: 2 }
+          - type: entities
+            title: Gespeicherte Messpunkte (mm, 0 = nicht gesetzt)
+            state_color: false
+            entities:
+              - input_number.smartgarden_cal_0l
+              - input_number.smartgarden_cal_1l
+              - input_number.smartgarden_cal_2l
+              - input_number.smartgarden_cal_3l
+              - input_number.smartgarden_cal_4l
+              - input_number.smartgarden_cal_5l
+              - input_number.smartgarden_cal_6l
+              - input_number.smartgarden_cal_7l
+            grid_options: { columns: 12 }
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Grenzwerte
+            icon: mdi:tune-variant
+          - type: entities
+            entities:
+              - entity: input_number.smartgarden_tank_capacity
+                name: Beckenvolumen
+              - entity: input_number.smartgarden_refill_warning
+                name: Nachfüll-Warnung ab
+              - entity: input_number.smartgarden_ec_min
+                name: EC Minimum
+              - entity: input_number.smartgarden_ec_max
+                name: EC Maximum
+            grid_options: { columns: 12 }
+          - type: heading
+            heading: TDS-Sonde kalibrieren
+            icon: mdi:flask-outline
+            heading_style: subtitle
+          - type: markdown
+            content: >
+              Optional, verbessert die Genauigkeit: Sonde abspülen, in eine
+              Kalibrierlösung mit bekanntem Wert (z. B. 1413 µS/cm ≙ 707 ppm
+              auf der 500er-Skala) tauchen, 1 Minute warten und den
+              **ppm-Wert (500er-Skala)** unten eintragen. Der Garten berechnet
+              den Korrekturfaktor selbst.
+            grid_options: { columns: 12 }
+          - type: entities
+            entities:
+              - entity: number.smartgarden_tds_calibrate
+                name: Referenzlösung (ppm)
+              - entity: number.smartgarden_tds_factor
+                name: Korrekturfaktor
+              - entity: sensor.smartgarden_tds
+                name: Aktueller TDS-Wert
+            grid_options: { columns: 12 }
+          - type: markdown
+            content: >
+              **EC-Richtwerte (mS/cm)**
+
+              | Pflanze | EC |
+              |---|---|
+              | Keimlinge / junge Pflanzen | 0,6–0,9 |
+              | Basilikum | 1,0–1,6 |
+              | Minze, Salbei, Küchenkräuter | 1,0–1,6 |
+              | Petersilie | 1,0–2,2 |
+              | Rosmarin, Thymian | bis 1,6–2,0 |
+              | Salat | 1,2–1,8 |
+
+              Gemischter Kräutergarten: **1,0–1,6 mS/cm**. Langsam erhöhen,
+              höchstens 0,5 mS/cm pro Anpassung.
+            grid_options: { columns: 12 }
