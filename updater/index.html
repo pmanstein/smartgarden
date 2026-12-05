@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Garden – Firmware-Updater</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Smart Garden Firmware-Updater</h1>
+    <p>Installiert die freie Community-Firmware auf einem <strong>simplePlant Smart Garden</strong>.
+      Danach verbindet sich der Garten mit deinem WLAN und wird über MQTT in Home Assistant eingebunden.
+      Die simplePlant-App wird nicht mehr gebraucht.</p>
+  </header>
+
+  <div id="no-ble" class="callout err" hidden>
+    Dieser Browser unterstützt kein Web Bluetooth. Bitte nutze <strong>Chrome</strong> oder <strong>Edge</strong>
+    auf Windows, macOS, Linux oder Android. Safari und alle Browser auf iPhone/iPad funktionieren nicht.
+  </div>
+
+  <section data-step="1">
+    <h2><span>1</span> Bevor du startest</h2>
+    <div class="callout warn">
+      <h3>Es gibt kein Zurück</h3>
+      <p>Die Original-Firmware von simplePlant ist nicht öffentlich verfügbar. Nach dem Update kannst du
+        <strong>nicht mehr</strong> zur simplePlant-App oder zur alten Firmware zurückwechseln.
+        Die Nutzung erfolgt auf eigene Gefahr, ohne Gewähr.</p>
+    </div>
+    <ul>
+      <li>Der Garten ist am Strom und steht in Bluetooth-Reichweite (1–2 m).</li>
+      <li>Die simplePlant-App ist auf keinem Handy mehr mit dem Garten verbunden.</li>
+      <li>Das Update dauert je nach Gerät 2 bis 15 Minuten. Lass dieses Fenster so lange offen und den Rechner wach.</li>
+      <li>Du brauchst danach ein WLAN (2,4 GHz) und einen MQTT-Broker, z.&nbsp;B. das Mosquitto-Add-on in Home Assistant.</li>
+    </ul>
+    <label class="check"><input type="checkbox" id="accept">
+      Ich habe verstanden, dass die simplePlant-Firmware dauerhaft ersetzt wird und es keinen Weg zurück gibt.</label>
+  </section>
+
+  <section data-step="2">
+    <h2><span>2</span> Firmware wählen</h2>
+    <p id="fw-latest-label">Suche neueste Version …</p>
+    <button id="fw-latest" hidden>Neueste Firmware verwenden</button>
+    <details>
+      <summary>Eigene Datei verwenden</summary>
+      <p>Für Tests oder ältere Versionen: <code>smartgarden.bin</code> aus einem
+        <a href="https://github.com/pmanstein/smartgarden/releases">GitHub Release</a>
+        (nicht <code>smartgarden-full.bin</code>).</p>
+      <input type="file" id="fw-file" accept=".bin">
+    </details>
+    <p id="fw-info"></p>
+  </section>
+
+  <section data-step="3">
+    <h2><span>3</span> Mit dem Garten verbinden</h2>
+    <p>Klicke auf „Garten suchen“ und wähle deinen Smart Garden in der Liste des Browsers.</p>
+    <button id="connect">Garten suchen</button>
+    <label class="check small"><input type="checkbox" id="show-all">
+      Garten erscheint nicht? Alle Bluetooth-Geräte anzeigen</label>
+    <p id="dev-info"></p>
+  </section>
+
+  <section data-step="4">
+    <h2><span>4</span> Firmware installieren</h2>
+    <label class="check small"><input type="checkbox" id="safe" checked>
+      Sicherer Modus (jedes Paket wird bestätigt, etwas langsamer)</label>
+    <button id="start" class="danger">Update starten</button>
+    <button id="cancel" hidden>Abbrechen</button>
+    <progress id="progress" max="100" value="0"></progress>
+    <p id="progress-text"></p>
+    <p class="hint">Bricht die Übertragung ab, bleibt die alte Firmware erhalten: Der Garten übernimmt die
+      neue Firmware erst, wenn sie vollständig und fehlerfrei angekommen ist.</p>
+  </section>
+
+  <section data-step="5">
+    <h2><span>5</span> Fertig – Garten einrichten</h2>
+    <ol>
+      <li>Der Garten startet neu und öffnet ein offenes WLAN namens <strong>SmartGarden-XXXX</strong>.</li>
+      <li>Verbinde Handy oder Laptop mit diesem WLAN. Die Einrichtungsseite öffnet sich automatisch,
+        sonst <a href="http://192.168.4.1">http://192.168.4.1</a> aufrufen.</li>
+      <li>Trage dein WLAN und deinen MQTT-Broker ein.</li>
+      <li>In Home Assistant erscheint der Garten automatisch unter <em>Einstellungen → Geräte → MQTT</em>.
+        Die Dashboard-Vorlage findest du im
+        <a href="https://github.com/pmanstein/smartgarden/tree/main/homeassistant">Repository</a>.</li>
+    </ol>
+    <p>Künftige Updates installierst du direkt aus Home Assistant, Bluetooth wird nicht mehr gebraucht.</p>
+  </section>
+
+  <details class="log">
+    <summary>Protokoll</summary>
+    <ul id="log"></ul>
+  </details>
+
+  <footer>
+    <a href="https://github.com/pmanstein/smartgarden">Quellcode und Anleitung auf GitHub</a> ·
+    Kein offizielles Produkt von simplePlant.
+  </footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

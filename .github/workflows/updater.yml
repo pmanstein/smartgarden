@@ -1,0 +1,68 @@
+name: Web-Updater (GitHub Pages)
+
+# Baut die Updater-Seite und legt die Firmware aus dem neuesten Release daneben,
+# damit der Browser sie ohne CORS-Probleme laden kann.
+on:
+  push:
+    branches: [main]
+    paths: ['updater/**', '.github/workflows/updater.yml']
+  pull_request:
+    paths: ['updater/**', '.github/workflows/updater.yml']
+  # Releases, die der Firmware-Workflow mit GITHUB_TOKEN anlegt, lösen kein "release"-Event aus.
+  workflow_run:
+    workflows: [Firmware]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Tests
+        run: node --test updater/test/*.mjs
+
+      - name: Seite zusammenstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p _site/firmware
+          cp updater/index.html updater/app.js updater/ota.js updater/style.css _site/
+          if gh release view --repo "$GITHUB_REPOSITORY" --json tagName,publishedAt > rel.json 2>/dev/null; then
+            gh release download --repo "$GITHUB_REPOSITORY" --pattern smartgarden.bin --dir _site/firmware
+            jq -n --slurpfile r rel.json --arg size "$(stat -c %s _site/firmware/smartgarden.bin)" \
+              '{version: ($r[0].tagName | ltrimstr("v")), published: $r[0].publishedAt,
+                file: "smartgarden.bin", size: ($size | tonumber)}' > _site/firmware/manifest.json
+            cat _site/firmware/manifest.json
+          else
+            echo "Noch kein Release vorhanden, Seite ohne Firmware."
+          fi
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
