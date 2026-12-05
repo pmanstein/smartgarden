@@ -93,7 +93,11 @@ $('connect').addEventListener('click', async () => {
     state.device = await navigator.bluetooth.requestDevice(
       all
         ? { acceptAllDevices: true, optionalServices: [UUIDS.service] }
-        : { filters: [{ services: [UUIDS.service] }], optionalServices: [UUIDS.service] }
+        : {
+            // Name in der simplePlant-Firmware: "smartGarten" + 3 Byte aus der MAC
+            filters: [{ namePrefix: 'smartGarten' }, { services: [UUIDS.service] }],
+            optionalServices: [UUIDS.service],
+          }
     );
     picked = true;
     log(`Verbinde mit ${state.device.name ?? 'Gerät'} …`);
