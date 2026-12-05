@@ -1,0 +1,65 @@
+name: Firmware
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: ['firmware/**', '.github/workflows/firmware.yml']
+  pull_request:
+    paths: ['firmware/**', '.github/workflows/firmware.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=$(git describe --tags --always --dirty | sed 's/^v//')" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build
+        uses: espressif/esp-idf-ci-action@v1
+        env:
+          SG_VERSION: ${{ steps.ver.outputs.version }}
+        with:
+          esp_idf_version: v5.4.1
+          target: esp32
+          path: firmware
+          command: >-
+            idf.py build &&
+            cd build &&
+            python -m esptool --chip esp32 merge_bin -o smartgarden-full.bin
+            --flash_mode dio --flash_size 8MB @flash_args
+
+      - name: Collect binaries
+        run: |
+          mkdir -p dist
+          cp firmware/build/smartgarden.bin dist/smartgarden.bin
+          cp firmware/build/smartgarden-full.bin dist/smartgarden-full.bin
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smartgarden-${{ steps.ver.outputs.version }}
+          path: dist/
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/smartgarden.bin
+            dist/smartgarden-full.bin
+          generate_release_notes: true
