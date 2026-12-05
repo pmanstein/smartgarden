@@ -4,7 +4,7 @@
 
 | Funktion | Bauteil | Anschluss |
 |---|---|---|
-| Prozessor | ESP32-WROVER-E, 8 MB Flash, PSRAM | |
+| Prozessor | ESP32-WROVER-E, 8 MB Flash (genutzt: 4 MB, siehe unten), PSRAM | |
 | Luft-Temperatur/-Feuchte | ScioSense ENS210 | I²C 0x43 |
 | Wasserstand | ST VL6180X (ToF) | I²C 0x29 |
 | Echtzeituhr | Microchip MCP7940N | I²C 0x6F |
@@ -63,7 +63,8 @@ Die Firmware fragt beim Start und alle 6 Stunden
 `https://api.github.com/repos/pmanstein/smartgarden/releases/latest` ab. Ist das Release neuer als die
 installierte Version und enthält es das Asset `smartgarden.bin`, zeigt Home Assistant ein Update an,
 das sich per Klick installieren lässt. Startet die neue Firmware nicht sauber, kehrt der Bootloader
-automatisch zur vorherigen Version zurück.
+automatisch zur vorherigen Version zurück (Bootloader-Rollback bei per USB geflashten Geräten,
+sonst der Absturzzähler in `boot_guard.c`).
 
 ### Release erstellen
 
@@ -79,20 +80,30 @@ das GitHub Release an:
 * `smartgarden-full.bin` – komplettes Flash-Image ab Adresse 0x0 (Bootloader, Partitionstabelle, App)
   für die Erstinstallation per USB bzw. Web-Flasher
 
-## Partitionen (8 MB)
+## Partitionen und Kompatibilität mit der Original-Firmware
 
-| Name | Offset | Größe |
-|---|---|---|
-| nvs | 0x9000 | 24 KB |
-| otadata | 0xF000 | 8 KB |
-| phy_init | 0x11000 | 4 KB |
-| ota_0 | 0x20000 | 3 MB |
-| ota_1 | 0x320000 | 3 MB |
-| storage | 0x620000 | 1,9 MB |
+Bestandsgeräte bekommen die Firmware über das BLE-OTA der simplePlant-Firmware (Arduino-ESP32 1.0.6,
+ESP-IDF v3.3). Dabei wird nur die App getauscht, Bootloader und Partitionstabelle bleiben. Damit alle
+Geräte gleich aufgebaut sind, nutzt die Firmware exakt die Arduino-Standardtabelle (4 MB, DIO, 40 MHz),
+auch beim Flashen per USB:
 
-Hinweis zur späteren Migration per BLE von der simplePlant-Firmware: Ein OTA-Update tauscht nur die App,
-nicht Bootloader und Partitionstabelle. Für diesen Weg muss die App in die OTA-Partition der
-Original-Firmware passen (aktuell ca. 1,0 MB). Das wird geprüft, sobald das BLE-Format bekannt ist.
+| Name | Typ | Offset | Größe |
+|---|---|---|---|
+| nvs | data/nvs | 0x9000 | 20 KB |
+| otadata | data/ota | 0xE000 | 8 KB |
+| app0 | app/ota_0 | 0x10000 | 1,25 MB |
+| app1 | app/ota_1 | 0x150000 | 1,25 MB |
+| spiffs | data/spiffs | 0x290000 | 1,44 MB (ungenutzt) |
+
+Folgen:
+
+* Die App darf höchstens 0x140000 Bytes groß sein. Der Build bricht ab, wenn sie nicht passt
+  (aktuell ca. 1,0 MB, 19 % frei).
+* `CONFIG_ESP_SYSTEM_ESP32_SRAM1_REGION_AS_IRAM` bleibt aus, sonst startet die App mit dem alten
+  Bootloader nicht.
+* Der alte Bootloader kann keinen Rollback. Deshalb zählt `boot_guard.c` aufeinanderfolgende Abstürze
+  (Panic/Watchdog). Nach 3 Abstürzen ohne 60 s stabilen Betrieb schaltet die App auf den anderen
+  OTA-Slot zurück (bei der Migration die alte simplePlant-Firmware, später die vorherige Version).
 
 ## Noch auf echter Hardware zu prüfen
 

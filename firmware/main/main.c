@@ -18,6 +18,7 @@
 #include "portal.h"
 #include "mqtt_ha.h"
 #include "ota_github.h"
+#include "boot_guard.h"
 
 static const char *TAG = "main";
 static volatile bool s_state_dirty;
@@ -50,6 +51,7 @@ void app_main(void)
     ESP_LOGI(TAG, "Smart Garden firmware %s (IDF %s)", app->version, app->idf_ver);
 
     settings_init();
+    boot_guard_check();
     sg_settings_t *cfg = settings_get();
 
     ESP_ERROR_CHECK(i2c_bus_init(CONFIG_SG_PIN_SDA, CONFIG_SG_PIN_SCL));
@@ -77,6 +79,7 @@ void app_main(void)
         }
         if (!valid_marked && now > 60000000) {
             mark_app_valid_if_pending();
+            boot_guard_healthy();
             valid_marked = true;
         }
         vTaskDelay(pdMS_TO_TICKS(1000));

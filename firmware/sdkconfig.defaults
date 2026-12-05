@@ -1,5 +1,14 @@
 CONFIG_IDF_TARGET="esp32"
-CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+# Match the bootloader of the original firmware (Arduino-ESP32 1.0.6 / IDF v3.3):
+# 4 MB, DIO, 40 MHz. The module has 8 MB, but migrated devices keep the old
+# bootloader and partition table, so every device uses the same 4 MB layout.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_40M=y
+CONFIG_PARTITION_TABLE_OFFSET=0x8000
+# Bootloaders before IDF v5.1 cannot load apps that use SRAM1 as IRAM.
+CONFIG_ESP_SYSTEM_ESP32_SRAM1_REGION_AS_IRAM=n
+CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
@@ -8,7 +17,8 @@ CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_USE_MALLOC=y
 
-# OTA
+# OTA (bootloader rollback only works on USB-flashed devices with the new
+# bootloader; boot_guard.c covers migrated devices)
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP=n
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
