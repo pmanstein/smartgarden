@@ -17,6 +17,8 @@ export const UUIDS = {
 };
 
 export const PART_SIZE = 16384;
+// OTA-Slot der simplePlant-Firmware (Arduino default.csv: app0/app1 je 0x140000)
+export const OLD_SLOT_SIZE = 0x140000;
 // Nutzdaten pro 0xFB-Paket; das größte, das der Garten annimmt, wird beim Start ermittelt.
 export const CHUNK_SIZES = [512, 244, 180, 128, 64, 18];
 
@@ -63,6 +65,11 @@ export function buildPartEnd(part, len) {
 export function inspectImage(buf) {
   const b = new Uint8Array(buf);
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (b.length > OLD_SLOT_SIZE) {
+    throw new OtaError(
+      `Die Firmware ist zu groß für den Garten (${b.length} Bytes, maximal ${OLD_SLOT_SIZE}).`
+    );
+  }
   if (b.length < 0x100 || b[0] !== 0xe9) throw new OtaError('Die Datei ist keine ESP32-Firmware.');
   const chipId = dv.getUint16(12, true);
   if (chipId !== 0) throw new OtaError('Die Firmware ist nicht für einen ESP32 (klassisch) gebaut.');

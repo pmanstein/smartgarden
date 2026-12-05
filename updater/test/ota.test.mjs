@@ -105,4 +105,5 @@ test('inspectImage liest Version und lehnt falsche Dateien ab', () => {
   full[32] = 0;
   assert.throws(() => inspectImage(full), /smartgarden-full\.bin/);
   assert.throws(() => inspectImage(new Uint8Array(4096)), OtaError);
+  assert.throws(() => inspectImage(fakeImage(0x140001)), /zu groß/);
 });
