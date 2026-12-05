@@ -1,0 +1,44 @@
+menu "Smart Garden"
+
+    config SG_GITHUB_REPO
+        string "GitHub repository for OTA releases (owner/repo)"
+        default "pmanstein/smartgarden"
+        help
+            Releases are read from https://api.github.com/repos/<repo>/releases/latest.
+            The release must contain an asset named SG_OTA_ASSET.
+
+    config SG_OTA_ASSET
+        string "Release asset name of the OTA image"
+        default "smartgarden.bin"
+
+    config SG_PIN_LED
+        int "LED driver PWM GPIO"
+        default 19
+
+    config SG_LED_INVERT
+        bool "Invert LED PWM (high = off)"
+        default n
+
+    config SG_LED_PWM_FREQ
+        int "LED PWM frequency (Hz)"
+        default 1000
+        help
+            Mean Well LDD-H accepts 100 Hz .. 1 kHz on DIM.
+
+    config SG_PIN_SDA
+        int "I2C SDA GPIO"
+        default 21
+
+    config SG_PIN_SCL
+        int "I2C SCL GPIO"
+        default 22
+
+    config SG_PIN_TDS
+        int "TDS analog GPIO (ADC1)"
+        default 39
+
+    config SG_AP_PREFIX
+        string "Setup access point SSID prefix"
+        default "SmartGarden-"
+
+endmenu

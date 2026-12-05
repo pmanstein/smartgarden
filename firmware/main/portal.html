@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smart Garden Einrichtung</title>
+<style>
+:root{--g:#2e7d32;--bg:#f4f7f4;--fg:#1b1b1b;--mut:#666;--card:#fff;--bd:#d6ded6}
+@media(prefers-color-scheme:dark){:root{--bg:#121512;--fg:#e8ece8;--mut:#9aa39a;--card:#1d221d;--bd:#334033;--g:#66bb6a}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.4 system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:480px;margin:0 auto;padding:16px}
+h1{font-size:1.4em;margin:8px 0 4px}
+.sub{color:var(--mut);margin:0 0 16px;font-size:.9em}
+fieldset{border:1px solid var(--bd);border-radius:10px;background:var(--card);padding:12px 14px;margin:0 0 14px}
+legend{font-weight:600;padding:0 6px}
+label{display:block;margin:10px 0 4px;font-size:.9em;color:var(--mut)}
+input,select{width:100%;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);font-size:1em}
+.row{display:flex;gap:8px}.row>div{flex:1}.row>div.s{flex:0 0 100px}
+button{width:100%;padding:12px;border:0;border-radius:10px;background:var(--g);color:#fff;font-size:1.05em;font-weight:600;cursor:pointer}
+button.sec{background:transparent;color:var(--g);border:1px solid var(--g);padding:8px;font-size:.9em;margin-top:8px}
+.st{font-size:.85em;color:var(--mut);margin-bottom:14px}
+.ok{color:var(--g)}.bad{color:#c62828}
+#msg{margin-top:12px;text-align:center}
+small{color:var(--mut)}
+</style>
+</head>
+<body>
+<main>
+<h1>🌱 Smart Garden</h1>
+<p class="sub">WLAN und MQTT einrichten. Nach dem Speichern startet der Garten neu.</p>
+<div class="st" id="st">Status wird geladen …</div>
+<form id="f">
+<fieldset><legend>WLAN</legend>
+<label for="ssid">Netzwerk</label>
+<input id="ssid" list="nets" required autocomplete="off">
+<datalist id="nets"></datalist>
+<button type="button" class="sec" id="scan">Netzwerke suchen</button>
+<label for="wifi_pass">Passwort</label>
+<input id="wifi_pass" type="password" autocomplete="off">
+<small id="wph"></small>
+</fieldset>
+<fieldset><legend>MQTT-Broker</legend>
+<div class="row"><div><label for="mqtt_host">Server (IP oder Name)</label><input id="mqtt_host" required placeholder="homeassistant.local"></div>
+<div class="s"><label for="mqtt_port">Port</label><input id="mqtt_port" type="number" min="1" max="65535" value="1883"></div></div>
+<label for="mqtt_user">Benutzer</label><input id="mqtt_user" autocomplete="off">
+<label for="mqtt_pass">Passwort</label><input id="mqtt_pass" type="password" autocomplete="off">
+<small id="mph"></small>
+</fieldset>
+<fieldset><legend>Gerät</legend>
+<label for="name">Name (Präfix der Entities in Home Assistant)</label>
+<input id="name" pattern="[a-zA-Z0-9_ \-]+" placeholder="smartgarden">
+<small>Bei mehreren Gärten z.B. smartgarden_kueche</small>
+<label for="tz">Zeitzone</label>
+<select id="tz">
+<option value="CET-1CEST,M3.5.0,M10.5.0/3">Mitteleuropa (Berlin, Wien, Zürich)</option>
+<option value="GMT0BST,M3.5.0/1,M10.5.0">London, Lissabon</option>
+<option value="EET-2EEST,M3.5.0/3,M10.5.0/4">Osteuropa (Helsinki, Athen)</option>
+<option value="UTC0">UTC</option>
+</select>
+<label for="disc_prefix">Discovery-Präfix</label>
+<input id="disc_prefix" placeholder="homeassistant">
+</fieldset>
+<button type="submit" id="save">Speichern und neu starten</button>
+<div id="msg"></div>
+</form>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+async function status(){
+ try{
+  const s=await (await fetch('/api/status')).json();
+  for(const k of ['ssid','mqtt_host','mqtt_port','mqtt_user','name','disc_prefix'])if(s[k]!==undefined&&s[k]!=='')$(k).value=s[k];
+  if(s.tz){let f=[...$('tz').options].some(o=>o.value===s.tz);if(!f){const o=new Option(s.tz,s.tz);$('tz').add(o)}$('tz').value=s.tz}
+  if(s.has_wifi_pass)$('wph').textContent='Leer lassen, um das gespeicherte Passwort zu behalten.';
+  if(s.has_mqtt_pass)$('mph').textContent='Leer lassen, um das gespeicherte Passwort zu behalten.';
+  const w=s.wifi_connected?'<span class="ok">verbunden</span> ('+s.ip+')':'<span class="bad">nicht verbunden</span>';
+  const m=s.mqtt_connected?'<span class="ok">verbunden</span>':'<span class="bad">nicht verbunden</span>';
+  $('st').innerHTML='Firmware '+s.version+' · WLAN '+w+' · MQTT '+m;
+ }catch(e){$('st').textContent='Status nicht verfügbar'}
+}
+async function scan(){
+ $('scan').textContent='Suche …';
+ try{
+  const n=await (await fetch('/api/scan')).json();
+  n.sort((a,b)=>b.rssi-a.rssi);
+  $('nets').innerHTML=n.map(x=>'<option value="'+x.ssid.replace(/"/g,'&quot;')+'">'+(x.secure?'🔒 ':'')+x.rssi+' dBm</option>').join('');
+  $('scan').textContent=n.length+' Netzwerke gefunden – Feld antippen';
+ }catch(e){$('scan').textContent='Suche fehlgeschlagen – erneut versuchen'}
+}
+$('scan').onclick=scan;
+$('f').onsubmit=async e=>{
+ e.preventDefault();
+ const b={};
+ for(const k of ['ssid','wifi_pass','mqtt_host','mqtt_user','mqtt_pass','name','disc_prefix','tz'])b[k]=$(k).value.trim();
+ b.wifi_pass=$('wifi_pass').value;b.mqtt_pass=$('mqtt_pass').value;
+ b.mqtt_port=parseInt($('mqtt_port').value)||1883;
+ $('save').disabled=true;$('msg').textContent='Speichere …';
+ try{
+  const r=await fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+  if(!r.ok)throw new Error(await r.text());
+  $('msg').innerHTML='<span class="ok">Gespeichert. Der Garten startet neu und verbindet sich mit „'+b.ssid.replace(/</g,'&lt;')+'“.</span><br><small>Das Einrichtungs-WLAN verschwindet jetzt. Falls die Verbindung nicht klappt, erscheint es nach etwa 3 Minuten wieder.</small>';
+ }catch(err){$('msg').innerHTML='<span class="bad">Fehler: '+err.message+'</span>';$('save').disabled=false}
+};
+status();
+</script>
+</body>
+</html>
