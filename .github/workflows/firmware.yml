@@ -34,13 +34,13 @@ jobs:
         env:
           SG_VERSION: ${{ steps.ver.outputs.version }}
         with:
-          esp_idf_version: v5.4.1
+          esp_idf_version: v6.1.1
           target: esp32
           path: firmware
           command: >-
             idf.py build &&
             cd build &&
-            python -m esptool --chip esp32 merge_bin -o smartgarden-full.bin
+            python -m esptool --chip esp32 merge-bin -o smartgarden-full.bin
             --flash_mode dio --flash_size 8MB @flash_args
 
       - name: Collect binaries
