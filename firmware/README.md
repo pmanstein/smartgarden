@@ -17,7 +17,7 @@ Pins, PWM-Frequenz, Invertierung des PWM-Signals und das GitHub-Repo für Update
 
 ## Bauen und flashen
 
-Benötigt [ESP-IDF v5.4](https://docs.espressif.com/projects/esp-idf/en/v5.4.1/esp32/get-started/).
+Benötigt [ESP-IDF v6.1](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32/get-started/).
 
 ```sh
 cd firmware
