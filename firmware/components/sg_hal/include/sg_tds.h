@@ -14,7 +14,7 @@ typedef struct {
     esp_err_t (*read_voltage)(float *volts);
 } sg_tds_probe_t;
 
-/* The driver chosen in menuconfig → Smart Garden hardware. */
+/* The driver chosen in menuconfig → Smart Garden → Hardware drivers. */
 extern const sg_tds_probe_t sg_tds;
 
 #ifdef __cplusplus

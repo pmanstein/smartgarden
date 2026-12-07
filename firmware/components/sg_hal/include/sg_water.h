@@ -14,7 +14,7 @@ typedef struct {
     esp_err_t (*read_mm)(uint16_t *mm);
 } sg_water_sensor_t;
 
-/* The driver chosen in menuconfig → Smart Garden hardware. */
+/* The driver chosen in menuconfig → Smart Garden → Hardware drivers. */
 extern const sg_water_sensor_t sg_water;
 
 #ifdef __cplusplus

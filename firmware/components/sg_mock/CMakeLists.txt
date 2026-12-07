@@ -16,5 +16,4 @@ if(CONFIG_SG_TDS_MOCK)
 endif()
 idf_component_register(SRCS ${srcs}
                        INCLUDE_DIRS "include"
-                       REQUIRES esp_common
-                       PRIV_REQUIRES sg_hal log freertos esp_hw_support)
+                       PRIV_REQUIRES sg_hal esp_common log freertos esp_hw_support)

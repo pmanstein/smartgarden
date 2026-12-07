@@ -15,7 +15,7 @@
 Pins, PWM-Frequenz, Invertierung des PWM-Signals und das GitHub-Repo für Updates lassen sich unter
 `idf.py menuconfig` → *Smart Garden* ändern.
 Welche Treiber für Klimasensor, RTC, Wasserstand und TDS eingebaut werden, steht unter
-`idf.py menuconfig` → *Smart Garden hardware* (Standard: die Bauteile oben, siehe
+`idf.py menuconfig` → *Smart Garden → Hardware drivers* (Standard: die Bauteile oben, siehe
 [Aufbau](#aufbau-treiber-und-tests)).
 
 ## Bauen und flashen
@@ -42,7 +42,7 @@ idf.py -B build-mock -p /dev/ttyUSB0 flash monitor
 ```
 
 * Temperatur und Luftfeuchte folgen einer Tageskurve, Wasserstand und TDS-Spannung sind fest
-  (einstellbar unter *Smart Garden hardware → Mock values*).
+  (einstellbar unter *Component config → Smart Garden: mock drivers*).
 * Per MQTT lassen sich Werte vorgeben oder Sensorfehler simulieren, z. B. um Automationen in Home
   Assistant zu testen: `<base>/mock/set`, siehe [`docs/mqtt.md`](../docs/mqtt.md#mock-werte-basemockset-nur-mock-builds).
 * Die Mock-RTC nutzt den RTC-Timer des ESP32: Die Uhrzeit überlebt Neustarts und OTA-Updates, nach
@@ -164,7 +164,7 @@ firmware/
 │   ├── sg_ens210/         Klimasensor ENS210            ┐
 │   ├── sg_sht3x/          Klimasensor SHT30/31/35       │ je Schnittstelle wird genau ein Treiber
 │   ├── sg_mcp7940/        RTC MCP7940N                  │ gebaut, gewählt in menuconfig →
-│   ├── sg_vl6180x/        Wasserstand VL6180X           │ Smart Garden hardware
+│   ├── sg_vl6180x/        Wasserstand VL6180X           │ Smart Garden → Hardware drivers
 │   ├── sg_tds_adc/        TDS-Sonde am ADC              │
 │   ├── sg_mock/           Mock-Treiber für alle vier    ┘
 │   └── sg_i2c_bus/        gemeinsamer I²C-Bus
@@ -175,11 +175,19 @@ Die App kennt nur die Schnittstellen in `sg_hal` (z. B. `sg_climate.read(&t, &h)
 konkreten Chip. Jeder Treiber stellt die Instanz (`sg_climate`, `sg_rtc`, …) bereit, und Kconfig
 entscheidet, welcher Treiber gebaut wird. So kommt die Logik ohne `#ifdef` aus.
 
-**Anderen Sensor nutzen:** Für einen SHT3x statt des ENS210 in menuconfig *Smart Garden hardware →
-Air temperature/humidity sensor → Sensirion SHT30/31/35* wählen (Adresse 0x44 oder 0x45). Der
+**Anderen Sensor nutzen:** Für einen SHT3x statt des ENS210 in menuconfig *Smart Garden → Hardware
+drivers → Air temperature/humidity sensor → Sensirion SHT30/31/35* wählen (Adresse unter
+*Component config → Smart Garden: SHT3x driver*, 0x44 oder 0x45). Der
 SHT3x-Treiber ist bisher nur gebaut und per Unit-Test geprüft, nicht an echter Hardware. Für einen
 neuen Sensor eine Komponente nach dem Muster von `sg_sht3x` anlegen, die `sg_climate` implementiert,
-und eine Option in `components/sg_hal/Kconfig.projbuild` ergänzen.
+und eine Option in `main/Kconfig.projbuild` (*Hardware drivers*) ergänzen. Neue Komponenten mit
+`idf.py create-component -C components <name>` anlegen; treiberspezifische Optionen gehören in die
+`Kconfig` der Komponente (siehe `AGENTS.md`).
+
+Warum eigene Treiber statt Component Registry: Die Registry-Treiber für den SHT3x
+(`espressif/sht3x`, `esp-idf-lib/sht3x`) bringen eine eigene I²C-Schicht mit (`espressif/i2c_bus`
+bzw. `i2cdev`). Alle Sensoren hier hängen aber am selben Bus, den `sg_i2c_bus` mit dem
+`i2c_master`-Treiber von ESP-IDF verwaltet. Der eigene SHT3x-Treiber nutzt diesen Bus mit rund 60 Zeilen.
 
 **Unit-Tests** prüfen die Logik in `sg_core` gegen Fake-Treiber: Zeitplan (auch über Mitternacht und
 mit Sommerzeit), manuelles Schalten bis zum nächsten Schaltpunkt, Lichtpause, Sensor-Auswertung bei

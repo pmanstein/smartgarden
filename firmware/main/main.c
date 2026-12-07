@@ -46,7 +46,7 @@ void app_main(void)
     boot_guard_check();
     sg_settings_t *cfg = settings_get();
 
-    /* Drivers are chosen in menuconfig → Smart Garden hardware (real or mock). */
+    /* Drivers are chosen in menuconfig → Smart Garden → Hardware drivers (real or mock). */
     ESP_ERROR_CHECK(i2c_bus_init(CONFIG_SG_PIN_SDA, CONFIG_SG_PIN_SCL));
     clock_init(&sg_rtc, cfg->tz);
 

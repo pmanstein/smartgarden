@@ -14,7 +14,7 @@ typedef struct {
     esp_err_t (*read)(float *temp_c, float *rh);
 } sg_climate_sensor_t;
 
-/* The driver chosen in menuconfig → Smart Garden hardware. */
+/* The driver chosen in menuconfig → Smart Garden → Hardware drivers. */
 extern const sg_climate_sensor_t sg_climate;
 
 #ifdef __cplusplus

@@ -28,7 +28,8 @@ void clock_set_tz(const char *tz)
 void clock_init(const sg_rtc_t *rtc, const char *tz)
 {
     s_rtc = rtc;
-    rtc->init();
+    esp_err_t err = rtc->init();
+    if (err != ESP_OK) ESP_LOGW(TAG, "%s not available: %s", rtc->name, esp_err_to_name(err));
     clock_set_tz(tz);
     time_t t;
     if (rtc->get(&t) == ESP_OK) {

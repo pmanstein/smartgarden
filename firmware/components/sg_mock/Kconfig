@@ -1,0 +1,28 @@
+# Set when at least one interface uses a mock driver (enables <base>/mock/set).
+config SG_MOCK_ANY
+    bool
+    default y if SG_CLIMATE_MOCK || SG_RTC_MOCK || SG_WATER_MOCK || SG_TDS_MOCK
+
+menu "Smart Garden: mock drivers"
+    depends on SG_MOCK_ANY
+
+    config SG_MOCK_WATER_MM
+        int "Mock water distance (mm)"
+        depends on SG_WATER_MOCK
+        range 0 255
+        default 60
+        help
+            Distance sensor -> water surface reported by the mock water level
+            sensor until <base>/mock/set overrides it.
+
+    config SG_MOCK_TDS_MV
+        int "Mock TDS probe voltage (mV)"
+        depends on SG_TDS_MOCK
+        range 0 3300
+        default 900
+        help
+            Probe voltage reported by the mock TDS probe until <base>/mock/set
+            overrides it. 900 mV gives about 330 ppm at 25 °C with calibration
+            factor 1.
+
+endmenu

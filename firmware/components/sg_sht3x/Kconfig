@@ -1,0 +1,11 @@
+menu "Smart Garden: SHT3x driver"
+    depends on SG_CLIMATE_SHT3X
+
+    config SG_SHT3X_ADDR
+        hex "SHT3x I2C address"
+        default 0x44
+        range 0x44 0x45
+        help
+            0x44 with the ADDR pin low, 0x45 with the ADDR pin high.
+
+endmenu

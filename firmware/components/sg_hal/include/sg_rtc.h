@@ -15,7 +15,7 @@ typedef struct {
     esp_err_t (*set)(time_t utc);
 } sg_rtc_t;
 
-/* The driver chosen in menuconfig → Smart Garden hardware. */
+/* The driver chosen in menuconfig → Smart Garden → Hardware drivers. */
 extern const sg_rtc_t sg_rtc;
 
 #ifdef __cplusplus
