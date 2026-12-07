@@ -92,7 +92,8 @@ Die Firmware fragt `https://api.github.com/repos/pmanstein/smartgarden/releases/
 
 Für Entwicklung und Tests: Die Firmware lädt ein App-Image (`build/smartgarden.bin`) von einer
 `http://`- oder `https://`-URL und startet es. Ohne Versionsprüfung, auch ältere oder gleiche
-Versionen werden installiert. Abgelehnt werden Images anderer Projekte (`project_name` ≠ `smartgarden`).
+Versionen werden installiert. Abgelehnt werden Images anderer Projekte (`project_name` ≠ `smartgarden`),
+außer die Firmware wurde mit `CONFIG_SG_OTA_MQTT_CHECK_PROJECT=n` gebaut (z. B. für ein Testgerät).
 
 Befehl `<base>/ota/set`, nicht retained, entweder die URL als Text oder JSON:
 

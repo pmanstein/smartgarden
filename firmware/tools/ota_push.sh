@@ -26,6 +26,7 @@ BIN="$FW_DIR/build/smartgarden.bin"
 URL=""
 BUILD=0
 WAIT_VALID=0
+ANY_PROJECT=0
 TIMEOUT=300
 
 usage() {
@@ -39,6 +40,7 @@ Optionen:
                      nur den Befehl senden
   -n, --name NAME    Gerätename (SG_NAME)
   -H, --host HOST    MQTT-Broker (SG_MQTT_HOST)
+  --any-project      auch Images anderer Projekte senden (Gerät mit CONFIG_SG_OTA_MQTT_CHECK_PROJECT=n)
   --wait-valid       warten, bis die neue Firmware als gültig markiert ist (ca. 60 s)
   -t, --timeout SEK  Gesamtzeit bis zum Abbruch (Standard 300)
 EOF
@@ -52,6 +54,7 @@ while [ $# -gt 0 ]; do
         -n|--name) SG_NAME="$2"; shift ;;
         -H|--host) SG_MQTT_HOST="$2"; shift ;;
         --wait-valid) WAIT_VALID=1 ;;
+        --any-project) ANY_PROJECT=1 ;;
         -t|--timeout) TIMEOUT="$2"; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unbekannte Option: $1" >&2; usage >&2; exit 2 ;;
@@ -102,7 +105,7 @@ print(d[32:36].hex(), s(48, 80), s(80, 112), d[176:184].hex())
 EOF
     )
     [ "$MAGIC" = "3254cdab" ] || die "$BIN ist kein ESP-IDF-App-Image"
-    [ "$PROJECT" = "smartgarden" ] || die "$BIN gehört zum Projekt '$PROJECT', nicht smartgarden"
+    [ "$PROJECT" = "smartgarden" ] || [ "$ANY_PROJECT" = 1 ] || die "$BIN gehört zum Projekt '$PROJECT', nicht smartgarden (--any-project erlaubt das)"
     echo "Firmware: $VERSION (ELF $EXPECT_SHA), $(wc -c < "$BIN" | tr -d ' ') Bytes"
 
     HOST_IP=${SG_HOST_IP:-$(python3 -I - "$SG_MQTT_HOST" "$SG_MQTT_PORT" <<'EOF'

@@ -259,7 +259,11 @@ static void task(void *arg)
     uint32_t bits = NOTIFY_CHECK;
     for (;;) {
         if (bits & NOTIFY_URL) {
+#if CONFIG_SG_OTA_MQTT_CHECK_PROJECT
             install_from(s_url, "url", NULL, true);
+#else
+            install_from(s_url, "url", NULL, false);
+#endif
             s_busy = false;
         } else if (bits & NOTIFY_INSTALL) {
             if (!s_asset_url[0]) check();

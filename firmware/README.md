@@ -103,6 +103,10 @@ Firmware als gültig markiert hat. `tools/ota_push.sh --help` zeigt alle Optione
 * HTTP ist erlaubt (`CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP=y`), HTTPS nur mit öffentlich gültigem Zertifikat.
   Wer ein bestehendes `sdkconfig` hat, übernimmt die neue Einstellung mit `rm sdkconfig` oder
   `idf.py menuconfig`. Die Funktion lässt sich mit `CONFIG_SG_OTA_MQTT=n` abschalten.
+* Standardmäßig werden nur Images mit dem Projektnamen `smartgarden` angenommen. Auf einem Testgerät
+  kann `CONFIG_SG_OTA_MQTT_CHECK_PROJECT=n` (menuconfig → *Smart Garden*) auch andere ESP-IDF-Projekte
+  zulassen. Die haben dann kein OTA per MQTT, zurück geht es per USB. `tools/ota_push.sh` prüft den
+  Projektnamen ebenfalls, mit `--any-project` nicht.
 
 **Rollback:** Eine neu installierte Firmware gilt erst als gültig, wenn sie 60 s läuft und mit MQTT
 verbunden ist. So bleibt der Garten per MQTT erreichbar: Ein Build, der WLAN oder MQTT kaputt macht,

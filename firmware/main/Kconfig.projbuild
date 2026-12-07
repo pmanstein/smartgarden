@@ -20,6 +20,16 @@ menu "Smart Garden"
             can install firmware, so protect the broker with user/password.
             http:// URLs additionally need ESP_HTTPS_OTA_ALLOW_HTTP.
 
+    config SG_OTA_MQTT_CHECK_PROJECT
+        bool "Only accept images of this project for OTA via MQTT"
+        depends on SG_OTA_MQTT
+        default y
+        help
+            Rejects images whose project_name differs from this firmware's
+            ("smartgarden"). Turn off on a test device that should also be able
+            to install other ESP-IDF projects via <base>/ota/set. Such a firmware
+            has no MQTT OTA of its own, so the way back is USB.
+
     config SG_PIN_LED
         int "LED driver PWM GPIO"
         default 19
