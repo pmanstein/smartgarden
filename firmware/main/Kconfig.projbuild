@@ -11,6 +11,15 @@ menu "Smart Garden"
         string "Release asset name of the OTA image"
         default "smartgarden.bin"
 
+    config SG_OTA_MQTT
+        bool "Allow firmware updates from any URL via MQTT (<base>/ota/set)"
+        default y
+        help
+            The device downloads an app image from the http:// or https:// URL sent to
+            smartgarden/<name>/ota/set. Anyone who may publish to that topic on the broker
+            can install firmware, so protect the broker with user/password.
+            http:// URLs additionally need ESP_HTTPS_OTA_ALLOW_HTTP.
+
     config SG_PIN_LED
         int "LED driver PWM GPIO"
         default 19

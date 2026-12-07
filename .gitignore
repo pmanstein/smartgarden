@@ -6,3 +6,4 @@ firmware/dependencies.lock
 dist/
 .DS_Store
 .vscode/
+firmware/tools/ota.env

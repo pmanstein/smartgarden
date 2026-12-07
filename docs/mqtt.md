@@ -37,6 +37,7 @@ Stand: Firmware 1.0 (Entwurf). Diese Datei ist der Vertrag zwischen Firmware und
 | `button.smartgarden_check_update`     | diagnostic | `<base>/check_update/set` (GitHub sofort abfragen) |
 | `button.smartgarden_restart`          | restart, diagnostic | `<base>/restart/set` |
 | `update.smartgarden_firmware`         | firmware | State `<base>/firmware/state`, Befehl `<base>/firmware/set` (`install`) |
+| – (keine Entity)                      | | OTA von beliebiger URL: Befehl `<base>/ota/set`, Status `<base>/ota/state` (siehe unten) |
 | `number.smartgarden_tds_factor`       | config, 0.50–2.00 | State `state.tds_factor`, Befehl `<base>/tds_factor/set` |
 | `number.smartgarden_tds_calibrate`    | ppm, config, 0–3000, box | Befehl `<base>/tds_calibrate/set`: Sonde in Referenzlösung mit bekanntem ppm-Wert (500er-Skala) halten und Wert eintragen. Die Firmware berechnet daraus `tds_factor`. State = zuletzt genutzter Referenzwert. |
 
@@ -86,6 +87,58 @@ Stand: Firmware 1.0 (Entwurf). Diese Datei ist der Vertrag zwischen Firmware und
 
 Die Firmware fragt `https://api.github.com/repos/pmanstein/smartgarden/releases/latest` beim Start und alle
 6 Stunden ab und lädt bei `install` das Release-Asset `smartgarden.bin`.
+
+### OTA von beliebiger URL (`<base>/ota/set`, `<base>/ota/state`)
+
+Für Entwicklung und Tests: Die Firmware lädt ein App-Image (`build/smartgarden.bin`) von einer
+`http://`- oder `https://`-URL und startet es. Ohne Versionsprüfung, auch ältere oder gleiche
+Versionen werden installiert. Abgelehnt werden Images anderer Projekte (`project_name` ≠ `smartgarden`).
+
+Befehl `<base>/ota/set`, nicht retained, entweder die URL als Text oder JSON:
+
+```json
+{"url": "http://192.168.1.10:8070/smartgarden.bin"}
+```
+
+* `https://` prüft das Zertifikat gegen das eingebaute CA-Bundle (öffentliche Zertifikate, z. B.
+  GitHub oder Let's Encrypt). Selbstsignierte Zertifikate werden abgelehnt, lokal daher `http://`.
+* URL höchstens 399 Zeichen. Weiterleitungen (bis 5) werden befolgt.
+* Wer auf dieses Topic schreiben darf, kann Firmware installieren: Broker mit Benutzer/Passwort schützen.
+  Abschaltbar beim Bauen mit `CONFIG_SG_OTA_MQTT=n`.
+
+Status `<base>/ota/state` (retained, bei jeder Änderung, beim Verbinden und alle 5 % Fortschritt):
+
+```json
+{
+  "state": "downloading", "progress": 35,
+  "version": "1.0.0-4-g1a2b3c4", "elf_sha256": "627478ce75271975",
+  "source": "url", "target_version": "1.0.0-5-g9f8e7d6", "error": null
+}
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `state` | `idle` (Firmware gültig), `pending` (neue Firmware läuft, noch nicht bestätigt, Rollback möglich), `downloading`, `rebooting` (Image geschrieben, Neustart), `failed` |
+| `progress` | 0–100 während `downloading`/`rebooting`, sonst `null` |
+| `version`, `elf_sha256` | laufende Firmware (SHA-256 der ELF-Datei, erste 16 Zeichen; identifiziert auch Entwicklungs-Builds mit gleicher Version) |
+| `source` | `url` oder `github` (letztes Update seit dem Start), sonst `null` |
+| `target_version` | Version des Images, das gerade installiert wird |
+| `error` | Grund bei `failed`, z. B. `download failed (ESP_FAIL)`, `wrong project 'xyz'`, `update already running` |
+
+Wird ein Befehl sofort abgelehnt (ungültige URL, Update läuft schon), kommt eine einzelne,
+nicht retained Nachricht mit `state` = `failed`. Updates über `<base>/ota/set` zeigen ihren
+Fortschritt zusätzlich in `update.smartgarden_firmware` (`in_progress`, `update_percentage`).
+
+Ablauf nach dem Neustart:
+
+1. Die neue Firmware meldet sich mit `state` = `pending` (nur mit neuem Bootloader, also per USB
+   geflashten Geräten; bei migrierten Geräten mit altem Bootloader gleich `idle`).
+2. Sobald sie 60 s läuft **und** mit MQTT verbunden ist, markiert sie sich als gültig: `idle`.
+3. Erreicht sie MQTT nicht innerhalb von 10 Minuten, kehrt der Bootloader zur vorherigen Firmware
+   zurück. Stürzt sie ab, ebenso (Bootloader-Rollback bzw. Absturzzähler bei altem Bootloader).
+
+Ein neuer `ota/set`-Befehl, während die Firmware noch `pending` ist, bestätigt sie zuerst
+(sie hat den Befehl ja per MQTT empfangen) und installiert dann.
 
 ## Hinweise
 

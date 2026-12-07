@@ -23,6 +23,7 @@ Der Garten verbindet sich mit deinem WLAN und wird über MQTT direkt in Home Ass
 * LED-Licht mit Helligkeit in %, Zeitplan (an/aus) mit Echtzeituhr (MCP7940), Lichtpause („2 Stunden aus“)
 * Zeit-Synchronisation per NTP
 * Firmware-Updates direkt aus GitHub Releases, installierbar aus Home Assistant
+* Für Entwickler: eigene Builds per MQTT-Befehl installieren ([`firmware/README.md`](firmware/README.md#schnell-testen-eigene-builds-per-mqtt-installieren))
 
 ## Schritt-für-Schritt: Vom simplePlant-Garten zu Home Assistant
 

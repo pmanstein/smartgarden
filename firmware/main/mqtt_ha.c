@@ -312,6 +312,56 @@ void mqtt_ha_publish_update(void)
     char t[96];
     topic(t, sizeof(t), "firmware/state");
     publish_json(t, o, true);
+
+    /* detailed status for OTA via <base>/ota/set (and GitHub updates) */
+    o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "state", ota_phase_name(st.phase));
+    if (st.in_progress && st.percent >= 0) cJSON_AddNumberToObject(o, "progress", st.percent);
+    else cJSON_AddNullToObject(o, "progress");
+    cJSON_AddStringToObject(o, "version", st.installed);
+    cJSON_AddStringToObject(o, "elf_sha256", st.elf_sha256);
+    if (st.source[0]) cJSON_AddStringToObject(o, "source", st.source);
+    else cJSON_AddNullToObject(o, "source");
+    if (st.target[0]) cJSON_AddStringToObject(o, "target_version", st.target);
+    else cJSON_AddNullToObject(o, "target_version");
+    if (st.phase == OTA_FAILED && st.error[0]) cJSON_AddStringToObject(o, "error", st.error);
+    else cJSON_AddNullToObject(o, "error");
+    topic(t, sizeof(t), "ota/state");
+    publish_json(t, o, true);
+}
+
+/* <base>/ota/set: plain URL or {"url": "..."} */
+static void handle_ota(const char *p)
+{
+    char url[400], err[96] = "";
+    cJSON *o = cJSON_Parse(p);
+    if (o) {
+        cJSON *u = cJSON_GetObjectItem(o, "url");
+        strlcpy(url, cJSON_IsString(u) ? u->valuestring : "", sizeof(url));
+        cJSON_Delete(o);
+    } else {
+        strlcpy(url, p, sizeof(url));
+    }
+    /* trim whitespace (e.g. trailing newline from echo | mosquitto_pub -s) */
+    char *s = url;
+    while (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r') s++;
+    size_t n = strlen(s);
+    while (n && (s[n - 1] == ' ' || s[n - 1] == '\t' || s[n - 1] == '\n' || s[n - 1] == '\r')) s[--n] = 0;
+    if (ota_install_url(s, err, sizeof(err))) return;
+    ESP_LOGW(TAG, "OTA rejected: %s", err);
+    ota_state_t st;
+    ota_github_get(&st);
+    cJSON *r = cJSON_CreateObject();
+    cJSON_AddStringToObject(r, "state", "failed");
+    cJSON_AddNullToObject(r, "progress");
+    cJSON_AddStringToObject(r, "version", st.installed);
+    cJSON_AddStringToObject(r, "elf_sha256", st.elf_sha256);
+    cJSON_AddStringToObject(r, "source", "url");
+    cJSON_AddNullToObject(r, "target_version");
+    cJSON_AddStringToObject(r, "error", err);
+    char t[96];
+    topic(t, sizeof(t), "ota/state");
+    publish_json(t, r, false);
 }
 
 /* ---------- commands ---------- */
@@ -358,6 +408,9 @@ static void handle(const char *key, const char *p)
         ota_github_check();
     } else if (!strcmp(key, "firmware")) {
         if (!strcmp(p, "install")) ota_github_install();
+    } else if (!strcmp(key, "ota")) {
+        handle_ota(p);
+        return;
     } else if (!strcmp(key, "tds_factor")) {
         float f = strtof(p, NULL);
         if (f >= 0.5f && f <= 2.0f) {
@@ -380,7 +433,7 @@ static void handle(const char *key, const char *p)
 static void on_data(esp_mqtt_event_handle_t e)
 {
     if (e->current_data_offset != 0 || e->data_len != e->total_data_len) return; /* ignore fragmented */
-    char tp[160], p[256];
+    char tp[160], p[512];  /* p: OTA URLs can be long */
     int tl = e->topic_len < (int)sizeof(tp) - 1 ? e->topic_len : (int)sizeof(tp) - 1;
     memcpy(tp, e->topic, tl);
     tp[tl] = 0;

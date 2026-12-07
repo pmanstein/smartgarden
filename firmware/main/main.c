@@ -1,7 +1,6 @@
 /* Smart Garden community firmware. */
 #include <stdio.h>
 #include "esp_log.h"
-#include "esp_ota_ops.h"
 #include "esp_app_desc.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -35,16 +34,6 @@ static void on_wifi(bool connected)
     ota_github_check();
 }
 
-static void mark_app_valid_if_pending(void)
-{
-    const esp_partition_t *running = esp_ota_get_running_partition();
-    esp_ota_img_states_t st;
-    if (esp_ota_get_state_partition(running, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY) {
-        ESP_LOGI(TAG, "new firmware runs fine, cancelling rollback");
-        esp_ota_mark_app_valid_cancel_rollback();
-    }
-}
-
 void app_main(void)
 {
     const esp_app_desc_t *app = esp_app_get_description();
@@ -66,7 +55,7 @@ void app_main(void)
     portal_start();
     ota_github_start(on_ota);
 
-    bool valid_marked = false;
+    bool healthy = false;
     int64_t last_pub = 0;
     for (;;) {
         light_ctrl_tick();
@@ -77,11 +66,12 @@ void app_main(void)
             last_pub = now;
             mqtt_ha_publish_state();
         }
-        if (!valid_marked && now > 60000000) {
-            mark_app_valid_if_pending();
-            boot_guard_healthy();
-            valid_marked = true;
+        if (!healthy && now > 60000000) {
+            boot_guard_healthy();   /* crash counter for the old bootloader */
+            healthy = true;
         }
+        /* Bootloader rollback: keep a new firmware only once it reaches MQTT. */
+        ota_validation_tick(now, mqtt_ha_connected(), settings_is_provisioned());
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }
