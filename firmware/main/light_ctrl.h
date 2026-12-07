@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <time.h>
+#include "light_logic.h"   /* light_parse_time */
 
 typedef struct {
     bool on;               /* light output currently on */
@@ -27,6 +28,3 @@ void light_ctrl_set_schedule(bool enabled);
 void light_ctrl_set_on_time(uint16_t minute_of_day);
 void light_ctrl_set_off_time(uint16_t minute_of_day);
 void light_ctrl_get(light_state_t *out);
-
-/* Parse "HH:MM" or "HH:MM:SS" into minute of day; -1 on error. */
-int light_parse_time(const char *s);

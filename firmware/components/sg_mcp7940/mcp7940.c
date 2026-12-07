@@ -1,6 +1,7 @@
 /* Microchip MCP7940N/M real time clock. Stores UTC, 24h mode. */
 #include "mcp7940.h"
 #include "i2c_bus.h"
+#include "sg_time.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -15,9 +16,6 @@
 static const char *TAG = "mcp7940";
 static i2c_master_dev_handle_t s_dev;
 static bool s_ok;
-
-static uint8_t bcd2bin(uint8_t v) { return (v >> 4) * 10 + (v & 0x0F); }
-static uint8_t bin2bcd(uint8_t v) { return ((v / 10) << 4) | (v % 10); }
 
 static esp_err_t rd(uint8_t reg, uint8_t *buf, size_t n)
 {
@@ -60,19 +58,15 @@ esp_err_t mcp7940_get(time_t *t)
     if (err != ESP_OK) return err;
     if (!(r[0] & ST_BIT)) return ESP_ERR_INVALID_STATE;
     struct tm tm = {
-        .tm_sec = bcd2bin(r[0] & 0x7F),
-        .tm_min = bcd2bin(r[1] & 0x7F),
-        .tm_hour = bcd2bin(r[2] & 0x3F),
-        .tm_mday = bcd2bin(r[4] & 0x3F),
-        .tm_mon = bcd2bin(r[5] & 0x1F) - 1,
-        .tm_year = bcd2bin(r[6]) + 100,
+        .tm_sec = sg_bcd2bin(r[0] & 0x7F),
+        .tm_min = sg_bcd2bin(r[1] & 0x7F),
+        .tm_hour = sg_bcd2bin(r[2] & 0x3F),
+        .tm_mday = sg_bcd2bin(r[4] & 0x3F),
+        .tm_mon = sg_bcd2bin(r[5] & 0x1F) - 1,
+        .tm_year = sg_bcd2bin(r[6]) + 100,
     };
     if (tm.tm_year < 124) return ESP_ERR_INVALID_STATE; /* before 2024: never set */
-    /* timegm is not available in newlib: compute UTC manually. */
-    int y = tm.tm_year + 1900, m = tm.tm_mon + 1;
-    if (m <= 2) { y--; m += 12; }
-    int64_t days = 365LL * y + y / 4 - y / 100 + y / 400 + (153 * (m - 3) + 2) / 5 + tm.tm_mday - 719469;
-    *t = (time_t)(days * 86400 + tm.tm_hour * 3600 + tm.tm_min * 60 + tm.tm_sec);
+    *t = sg_timegm(&tm);
     return ESP_OK;
 }
 
@@ -91,13 +85,13 @@ esp_err_t mcp7940_set(time_t t)
         vTaskDelay(pdMS_TO_TICKS(2));
     }
     uint8_t r[7] = {
-        bin2bcd(tm.tm_sec),
-        bin2bcd(tm.tm_min),
-        bin2bcd(tm.tm_hour),                       /* bit6 = 0 -> 24h */
+        sg_bin2bcd(tm.tm_sec),
+        sg_bin2bcd(tm.tm_min),
+        sg_bin2bcd(tm.tm_hour),                    /* bit6 = 0 -> 24h */
         (uint8_t)(VBATEN | ((tm.tm_wday == 0) ? 7 : tm.tm_wday)),
-        bin2bcd(tm.tm_mday),
-        bin2bcd(tm.tm_mon + 1),
-        bin2bcd(tm.tm_year % 100),
+        sg_bin2bcd(tm.tm_mday),
+        sg_bin2bcd(tm.tm_mon + 1),
+        sg_bin2bcd(tm.tm_year % 100),
     };
     err = wr(REG_SEC, r, 7);
     if (err != ESP_OK) return err;

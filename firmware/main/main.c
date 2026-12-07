@@ -8,7 +8,10 @@
 #include "sdkconfig.h"
 #include "settings.h"
 #include "i2c_bus.h"
-#include "mcp7940.h"
+#include "sg_climate.h"
+#include "sg_rtc.h"
+#include "sg_water.h"
+#include "sg_tds.h"
 #include "clock.h"
 #include "led.h"
 #include "light_ctrl.h"
@@ -43,14 +46,15 @@ void app_main(void)
     boot_guard_check();
     sg_settings_t *cfg = settings_get();
 
+    /* Drivers are chosen in menuconfig → Smart Garden hardware (real or mock). */
     ESP_ERROR_CHECK(i2c_bus_init(CONFIG_SG_PIN_SDA, CONFIG_SG_PIN_SCL));
-    mcp7940_init();
-    clock_init(cfg->tz);
+    clock_init(&sg_rtc, cfg->tz);
 
     ESP_ERROR_CHECK(led_init(CONFIG_SG_PIN_LED));
     light_ctrl_init(on_light_change);   /* light comes up with stored brightness right away */
 
-    sensors_start(on_sensors);
+    sensors_start(&(sg_sensor_set_t){.climate = &sg_climate, .water = &sg_water, .tds = &sg_tds},
+                  on_sensors);
     wifi_mgr_start(on_wifi);
     portal_start();
     ota_github_start(on_ota);

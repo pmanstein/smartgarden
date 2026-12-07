@@ -1,4 +1,9 @@
 firmware/build/
+firmware/build-*/
+firmware/sdkconfig.defaults.ci
+firmware/test/host/build/
+firmware/test/host/sdkconfig
+firmware/test/host/sdkconfig.old
 firmware/sdkconfig
 firmware/sdkconfig.old
 firmware/managed_components/

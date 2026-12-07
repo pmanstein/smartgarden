@@ -17,6 +17,7 @@
 #include "clock.h"
 #include "wifi_mgr.h"
 #include "ota_github.h"
+#include "sg_mock.h"
 
 static const char *TAG = "mqtt";
 static esp_mqtt_client_handle_t s_client;
@@ -364,6 +365,31 @@ static void handle_ota(const char *p)
     publish_json(t, r, false);
 }
 
+/* <base>/mock/set (mock builds only): {"temperature": 30, "water_mm": null, "humidity": "auto"}
+ * number = fixed value, null = simulated read error, "auto" = simulation; "reset" = all auto. */
+static void handle_mock(const char *p)
+{
+    if (!strcmp(p, "reset")) {
+        sg_mock_reset();
+        ESP_LOGI(TAG, "mock values reset");
+        return;
+    }
+    cJSON *o = cJSON_Parse(p);
+    if (!cJSON_IsObject(o)) {
+        ESP_LOGW(TAG, "mock: expected JSON object or \"reset\"");
+        cJSON_Delete(o);
+        return;
+    }
+    for (int f = 0; f < SG_MOCK_FIELD_COUNT; f++) {
+        cJSON *v = cJSON_GetObjectItem(o, sg_mock_field_name(f));
+        if (!v) continue;
+        if (cJSON_IsNumber(v)) sg_mock_set(f, SG_MOCK_FIXED, (float)v->valuedouble);
+        else if (cJSON_IsNull(v)) sg_mock_set(f, SG_MOCK_ERROR, 0);
+        else sg_mock_set(f, SG_MOCK_AUTO, 0);
+    }
+    cJSON_Delete(o);
+}
+
 /* ---------- commands ---------- */
 
 static void restart_task(void *arg)
@@ -420,6 +446,10 @@ static void handle(const char *key, const char *p)
             settings_unlock();
             sensors_request();
         }
+    } else if (!strcmp(key, "mock") && sg_mock_active()) {
+        handle_mock(p);
+        sensors_request();
+        return;   /* the measurement triggers the state update */
     } else if (!strcmp(key, "tds_calibrate")) {
         esp_err_t err = sensors_tds_calibrate((uint16_t)strtol(p, NULL, 10));
         if (err != ESP_OK) ESP_LOGW(TAG, "TDS calibration failed: %s", esp_err_to_name(err));

@@ -63,3 +63,67 @@ jobs:
             dist/smartgarden.bin
             dist/smartgarden-full.bin
           generate_release_notes: true
+
+  # Unit tests for the hardware independent logic (firmware/components/sg_core)
+  # on the ESP-IDF linux target, no ESP32 needed.
+  host-tests:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1.1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install libbsd (needed by the linux target)
+        run: dpkg -s libbsd-dev >/dev/null 2>&1 || (apt-get update && apt-get install -y --no-install-recommends libbsd-dev)
+
+      - name: Build and run host tests
+        shell: bash
+        working-directory: firmware/test/host
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py --preview set-target linux
+          idf.py build
+          ./build/sg_host_test.elf
+
+  # Other driver selections must keep building. The mock image is uploaded for
+  # testing on a bare ESP32 (see firmware/README.md).
+  build-variants:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: mock
+            defaults: sdkconfig.defaults.mock
+          - variant: sht3x
+            defaults: sdkconfig.defaults.ci
+            extra: CONFIG_SG_CLIMATE_SHT3X=y
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version
+        id: ver
+        run: echo "version=$(git describe --tags --always --dirty | sed 's/^v//')-${{ matrix.variant }}" >> "$GITHUB_OUTPUT"
+
+      - name: Extra config
+        if: matrix.extra
+        run: echo "${{ matrix.extra }}" > firmware/sdkconfig.defaults.ci
+
+      - name: Build
+        uses: espressif/esp-idf-ci-action@v1
+        env:
+          SG_VERSION: ${{ steps.ver.outputs.version }}
+        with:
+          esp_idf_version: v6.1.1
+          target: esp32
+          path: firmware
+          command: >-
+            idf.py -B build-${{ matrix.variant }} -D SDKCONFIG=build-${{ matrix.variant }}/sdkconfig
+            -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;${{ matrix.defaults }}" build
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.variant == 'mock'
+        with:
+          name: smartgarden-${{ steps.ver.outputs.version }}
+          path: firmware/build-mock/smartgarden.bin
