@@ -18,7 +18,7 @@ void app_main(void)
     run_sensor_core_tests();
     run_tds_calc_tests();
     run_sg_time_tests();
-    run_sensirion_tests();
+    run_wsen_hids_tests();
     int failures = UNITY_END();
     exit(failures ? 1 : 0);
 }

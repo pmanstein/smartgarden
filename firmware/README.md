@@ -162,7 +162,7 @@ firmware/
 │   ├── sg_hal/            Schnittstellen sg_climate, sg_rtc, sg_water, sg_tds + Treiberauswahl (Kconfig)
 │   ├── sg_core/           Logik ohne Hardware: Zeitplan/Pause/Override, Sensor-Auswertung, TDS-Formel
 │   ├── sg_ens210/         Klimasensor ENS210            ┐
-│   ├── sg_sht3x/          Klimasensor SHT30/31/35       │ je Schnittstelle wird genau ein Treiber
+│   ├── sg_wsen_hids/      Klimasensor WSEN-HIDS         │ je Schnittstelle wird genau ein Treiber
 │   ├── sg_mcp7940/        RTC MCP7940N                  │ gebaut, gewählt in menuconfig →
 │   ├── sg_vl6180x/        Wasserstand VL6180X           │ Smart Garden → Hardware drivers
 │   ├── sg_tds_adc/        TDS-Sonde am ADC              │
@@ -175,23 +175,24 @@ Die App kennt nur die Schnittstellen in `sg_hal` (z. B. `sg_climate.read(&t, &h)
 konkreten Chip. Jeder Treiber stellt die Instanz (`sg_climate`, `sg_rtc`, …) bereit, und Kconfig
 entscheidet, welcher Treiber gebaut wird. So kommt die Logik ohne `#ifdef` aus.
 
-**Anderen Sensor nutzen:** Für einen SHT3x statt des ENS210 in menuconfig *Smart Garden → Hardware
-drivers → Air temperature/humidity sensor → Sensirion SHT30/31/35* wählen (Adresse unter
-*Component config → Smart Garden: SHT3x driver*, 0x44 oder 0x45). Der
-SHT3x-Treiber ist bisher nur gebaut und per Unit-Test geprüft, nicht an echter Hardware. Für einen
-neuen Sensor eine Komponente nach dem Muster von `sg_sht3x` anlegen, die `sg_climate` implementiert,
-und eine Option in `main/Kconfig.projbuild` (*Hardware drivers*) ergänzen. Neue Komponenten mit
+**Anderen Sensor nutzen:** Für den Würth Elektronik WSEN-HIDS (2525020210002, I²C 0x44) statt des
+ENS210 in menuconfig *Smart Garden → Hardware drivers → Air temperature/humidity sensor → Wuerth
+Elektronik WSEN-HIDS* wählen. Der Treiber misst mit hoher Wiederholgenauigkeit, prüft die CRC und
+begrenzt die Feuchte wie im Handbuch empfohlen auf 0–100 %. Die Vorgängerversion 2525020210001 (EOL)
+hat ein anderes, registerbasiertes Protokoll und wird nicht unterstützt. Der Treiber ist bisher nur
+gebaut und per Unit-Test geprüft, nicht an echter Hardware. Für einen neuen Sensor eine Komponente
+nach dem Muster von `sg_wsen_hids` anlegen, die `sg_climate` implementiert, und eine Option in
+`main/Kconfig.projbuild` (*Hardware drivers*) ergänzen. Neue Komponenten mit
 `idf.py create-component -C components <name>` anlegen; treiberspezifische Optionen gehören in die
 `Kconfig` der Komponente (siehe `AGENTS.md`).
 
-Warum eigene Treiber statt Component Registry: Die Registry-Treiber für den SHT3x
-(`espressif/sht3x`, `esp-idf-lib/sht3x`) bringen eine eigene I²C-Schicht mit (`espressif/i2c_bus`
-bzw. `i2cdev`). Alle Sensoren hier hängen aber am selben Bus, den `sg_i2c_bus` mit dem
-`i2c_master`-Treiber von ESP-IDF verwaltet. Der eigene SHT3x-Treiber nutzt diesen Bus mit rund 60 Zeilen.
+Warum ein eigener Treiber: In der ESP Component Registry gibt es keinen Treiber für den WSEN-HIDS.
+Alle Sensoren hängen außerdem am selben Bus, den `sg_i2c_bus` mit dem `i2c_master`-Treiber von
+ESP-IDF verwaltet; der Treiber nutzt diesen Bus mit rund 60 Zeilen.
 
 **Unit-Tests** prüfen die Logik in `sg_core` gegen Fake-Treiber: Zeitplan (auch über Mitternacht und
 mit Sommerzeit), manuelles Schalten bis zum nächsten Schaltpunkt, Lichtpause, Sensor-Auswertung bei
-fehlenden oder fehlerhaften Sensoren, TDS-Formel und -Kalibrierung, RTC-Datumsrechnung und SHT3x-CRC.
+fehlenden oder fehlerhaften Sensoren, TDS-Formel und -Kalibrierung, RTC-Datumsrechnung sowie CRC und Umrechnung des WSEN-HIDS.
 Sie laufen in der CI bei jedem Push und lokal so (auf einem Linux-Rechner, sonst im Docker-Image
 `espressif/idf:v6.1.1`; unter Debian/Ubuntu wird `libbsd-dev` benötigt):
 

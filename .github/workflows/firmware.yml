@@ -94,9 +94,9 @@ jobs:
         include:
           - variant: mock
             defaults: sdkconfig.defaults.mock
-          - variant: sht3x
+          - variant: wsen-hids
             defaults: sdkconfig.defaults.ci
-            extra: CONFIG_SG_CLIMATE_SHT3X=y
+            extra: CONFIG_SG_CLIMATE_WSEN_HIDS=y
     steps:
       - uses: actions/checkout@v4
         with:

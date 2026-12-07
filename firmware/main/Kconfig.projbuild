@@ -73,8 +73,8 @@ menu "Smart Garden"
 
             config SG_CLIMATE_ENS210
                 bool "ScioSense ENS210 (I2C 0x43, original hardware)"
-            config SG_CLIMATE_SHT3X
-                bool "Sensirion SHT30/31/35 (I2C)"
+            config SG_CLIMATE_WSEN_HIDS
+                bool "Wuerth Elektronik WSEN-HIDS 2525020210002 (I2C 0x44)"
             config SG_CLIMATE_MOCK
                 bool "Mock (simulated daily curve, settable via MQTT)"
         endchoice

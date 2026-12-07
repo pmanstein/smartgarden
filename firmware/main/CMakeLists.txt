@@ -8,5 +8,5 @@ idf_component_register(
              mbedtls app_update lwip esp_timer
              # hardware interfaces, logic and drivers (firmware/components)
              sg_hal sg_core sg_i2c_bus sg_mock
-             sg_ens210 sg_sht3x sg_mcp7940 sg_vl6180x sg_tds_adc
+             sg_ens210 sg_wsen_hids sg_mcp7940 sg_vl6180x sg_tds_adc
 )
