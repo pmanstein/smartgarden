@@ -62,9 +62,56 @@ MQTT-Topics und Entities: [`docs/mqtt.md`](../docs/mqtt.md).
 Die Firmware fragt beim Start und alle 6 Stunden
 `https://api.github.com/repos/pmanstein/smartgarden/releases/latest` ab. Ist das Release neuer als die
 installierte Version und enthält es das Asset `smartgarden.bin`, zeigt Home Assistant ein Update an,
-das sich per Klick installieren lässt. Startet die neue Firmware nicht sauber, kehrt der Bootloader
-automatisch zur vorherigen Version zurück (Bootloader-Rollback bei per USB geflashten Geräten,
+das sich per Klick installieren lässt. Startet die neue Firmware nicht sauber oder erreicht sie MQTT
+nicht innerhalb von 10 Minuten, kehrt der Bootloader automatisch zur vorherigen Version zurück (Bootloader-Rollback bei per USB geflashten Geräten,
 sonst der Absturzzähler in `boot_guard.c`).
+
+### Schnell testen: eigene Builds per MQTT installieren
+
+Für die Entwicklung gibt es ein OTA-Update von beliebiger URL, ausgelöst per MQTT
+(`smartgarden/<name>/ota/set`, Details in [`docs/mqtt.md`](../docs/mqtt.md#ota-von-beliebiger-url-baseotaset-baseotastate)).
+Voraussetzung: Auf dem Garten läuft bereits eine Firmware mit dieser Funktion, und der Rechner ist im
+selben Netz. Dazu `mosquitto_pub`/`mosquitto_sub` (macOS: `brew install mosquitto`, Debian/Ubuntu:
+`apt install mosquitto-clients`) und `python3`.
+
+Einmalig die Zugangsdaten des Brokers eintragen:
+
+```sh
+cd firmware
+cp tools/ota.env.example tools/ota.env   # Broker-IP, MQTT-Benutzer, Gerätename anpassen
+```
+
+Danach bauen und installieren in einem Schritt:
+
+```sh
+tools/ota_push.sh --build      # oder: idf.py build && tools/ota_push.sh
+```
+
+Das Skript startet auf Port 8070 einen temporären Webserver für `build/smartgarden.bin`, schickt die
+URL an den Garten, zeigt den Fortschritt und wartet, bis die neue Firmware läuft (erkannt am
+SHA-256 der ELF-Datei, also auch bei gleicher Versionsnummer). Meldet sich danach die alte Firmware,
+gab es einen Rollback. Ein Update dauert etwa 30–60 s. `--wait-valid` wartet zusätzlich, bis sich die
+Firmware als gültig markiert hat. `tools/ota_push.sh --help` zeigt alle Optionen.
+
+* **macOS-Firewall:** Beim ersten Start fragt macOS evtl., ob Python eingehende Verbindungen annehmen
+  darf. Erlauben, sonst kann der Garten die Datei nicht laden.
+* **Datei über Home Assistant bereitstellen:** `smartgarden.bin` nach `/config/www/` kopieren
+  (z. B. mit der App *Samba share* oder *File editor*) und nur den Befehl senden:
+  `tools/ota_push.sh --url http://192.168.1.20:8123/local/smartgarden.bin`
+* **Ohne Skript:** `mosquitto_pub -h <broker> -u <user> -P <pass> -t smartgarden/smartgarden/ota/set -m http://<rechner>:8070/smartgarden.bin`
+  und den Status mit `mosquitto_sub ... -t smartgarden/smartgarden/ota/state` verfolgen.
+* HTTP ist erlaubt (`CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP=y`), HTTPS nur mit öffentlich gültigem Zertifikat.
+  Wer ein bestehendes `sdkconfig` hat, übernimmt die neue Einstellung mit `rm sdkconfig` oder
+  `idf.py menuconfig`. Die Funktion lässt sich mit `CONFIG_SG_OTA_MQTT=n` abschalten.
+* Standardmäßig werden nur Images mit dem Projektnamen `smartgarden` angenommen. Auf einem Testgerät
+  kann `CONFIG_SG_OTA_MQTT_CHECK_PROJECT=n` (menuconfig → *Smart Garden*) auch andere ESP-IDF-Projekte
+  zulassen. Die haben dann kein OTA per MQTT, zurück geht es per USB. `tools/ota_push.sh` prüft den
+  Projektnamen ebenfalls, mit `--any-project` nicht.
+
+**Rollback:** Eine neu installierte Firmware gilt erst als gültig, wenn sie 60 s läuft und mit MQTT
+verbunden ist. So bleibt der Garten per MQTT erreichbar: Ein Build, der WLAN oder MQTT kaputt macht,
+wird nach 10 Minuten automatisch durch die vorherige Version ersetzt (Bootloader-Rollback, nur bei per
+USB geflashten Geräten). Abstürze fängt bei migrierten Geräten weiterhin `boot_guard.c` ab.
 
 ### Release erstellen
 

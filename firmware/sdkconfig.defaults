@@ -20,7 +20,9 @@ CONFIG_SPIRAM_USE_MALLOC=y
 # OTA (bootloader rollback only works on USB-flashed devices with the new
 # bootloader; boot_guard.c covers migrated devices)
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
-CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP=n
+# http:// for OTA via MQTT from a local web server (see tools/ota_push.sh);
+# GitHub updates always use https://
+CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP=y
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=y
 CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
