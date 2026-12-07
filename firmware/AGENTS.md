@@ -152,6 +152,6 @@ are a demonstrated problem, and ask before deleting build state.
 
 When these files are present, use the relevant workflow:
 
-- Firmware development: `Espressif Docs/esp-idf/SKILL.md`
+- Firmware development: `.agents/skills/esp-idf/SKILL.md`
 - Component creation and publication:
-  `Espressif Docs/esp-idf-components/SKILL.md`
+  `.agents/skills/esp-idf-components/SKILL.md`
