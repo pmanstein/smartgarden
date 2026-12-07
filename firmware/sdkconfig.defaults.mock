@@ -1,0 +1,9 @@
+# Bare ESP32 dev board without sensors, RTC or PSRAM. Use together with sdkconfig.defaults:
+#   idf.py -B build-mock -D SDKCONFIG=build-mock/sdkconfig \
+#          -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.mock" build
+CONFIG_SG_CLIMATE_MOCK=y
+CONFIG_SG_RTC_MOCK=y
+CONFIG_SG_WATER_MOCK=y
+CONFIG_SG_TDS_MOCK=y
+# Most dev boards (ESP32-WROOM) have no PSRAM: keep booting without it.
+CONFIG_SPIRAM_IGNORE_NOTFOUND=y

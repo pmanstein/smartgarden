@@ -4,16 +4,16 @@
 #include "esp_log.h"
 #include "esp_sntp.h"
 #include "esp_netif_sntp.h"
-#include "mcp7940.h"
 
 static const char *TAG = "clock";
 static bool s_valid;
 static bool s_sntp_started;
+static const sg_rtc_t *s_rtc;
 
 static void on_sync(struct timeval *tv)
 {
     s_valid = true;
-    esp_err_t err = mcp7940_set(tv->tv_sec);
+    esp_err_t err = s_rtc->set(tv->tv_sec);
     char buf[32];
     clock_iso8601(tv->tv_sec, buf, sizeof(buf));
     ESP_LOGI(TAG, "NTP sync %s, RTC write %s", buf, esp_err_to_name(err));
@@ -25,11 +25,14 @@ void clock_set_tz(const char *tz)
     tzset();
 }
 
-void clock_init(const char *tz)
+void clock_init(const sg_rtc_t *rtc, const char *tz)
 {
+    s_rtc = rtc;
+    esp_err_t err = rtc->init();
+    if (err != ESP_OK) ESP_LOGW(TAG, "%s not available: %s", rtc->name, esp_err_to_name(err));
     clock_set_tz(tz);
     time_t t;
-    if (mcp7940_get(&t) == ESP_OK) {
+    if (rtc->get(&t) == ESP_OK) {
         struct timeval tv = {.tv_sec = t};
         settimeofday(&tv, NULL);
         s_valid = true;

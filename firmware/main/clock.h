@@ -1,9 +1,10 @@
 #pragma once
 #include <stdbool.h>
 #include <time.h>
+#include "sg_rtc.h"
 
-/* Load time from the RTC and apply the timezone. */
-void clock_init(const char *posix_tz);
+/* Initialise the RTC, load the time from it and apply the timezone. */
+void clock_init(const sg_rtc_t *rtc, const char *posix_tz);
 void clock_set_tz(const char *posix_tz);
 /* True once the system time came from RTC or NTP. */
 bool clock_valid(void);

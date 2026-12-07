@@ -38,6 +38,7 @@ Stand: Firmware 1.0 (Entwurf). Diese Datei ist der Vertrag zwischen Firmware und
 | `button.smartgarden_restart`          | restart, diagnostic | `<base>/restart/set` |
 | `update.smartgarden_firmware`         | firmware | State `<base>/firmware/state`, Befehl `<base>/firmware/set` (`install`) |
 | – (keine Entity)                      | | OTA von beliebiger URL: Befehl `<base>/ota/set`, Status `<base>/ota/state` (siehe unten) |
+| – (keine Entity)                      | | Nur Mock-Builds: Messwerte vorgeben mit `<base>/mock/set` (siehe unten) |
 | `number.smartgarden_tds_factor`       | config, 0.50–2.00 | State `state.tds_factor`, Befehl `<base>/tds_factor/set` |
 | `number.smartgarden_tds_calibrate`    | ppm, config, 0–3000, box | Befehl `<base>/tds_calibrate/set`: Sonde in Referenzlösung mit bekanntem ppm-Wert (500er-Skala) halten und Wert eintragen. Die Firmware berechnet daraus `tds_factor`. State = zuletzt genutzter Referenzwert. |
 
@@ -141,12 +142,35 @@ Ablauf nach dem Neustart:
 Ein neuer `ota/set`-Befehl, während die Firmware noch `pending` ist, bestätigt sie zuerst
 (sie hat den Befehl ja per MQTT empfangen) und installiert dann.
 
+### Mock-Werte (`<base>/mock/set`, nur Mock-Builds)
+
+Nur in Firmware-Builds mit Mock-Treibern (`sdkconfig.defaults.mock`, siehe
+[`firmware/README.md`](../firmware/README.md#ohne-sensoren-testen-mock-treiber)). In normalen Builds
+wird der Befehl als unbekannt ignoriert. Nicht retained, JSON mit beliebigen dieser Felder:
+
+| Feld | Einheit | Ohne Vorgabe (`"auto"`) |
+|---|---|---|
+| `temperature` | °C | Tageskurve 19–25 °C, am wärmsten um 15 Uhr |
+| `humidity` | % | Tageskurve 70–50 % |
+| `water_mm` | mm | `CONFIG_SG_MOCK_WATER_MM` (60) |
+| `tds_volts` | V | `CONFIG_SG_MOCK_TDS_MV` (0,9 V ≈ 330 ppm) |
+
+Eine Zahl setzt einen festen Wert, `null` simuliert einen Lesefehler des Sensors, `"auto"` schaltet
+zurück auf die Simulation. `reset` (als Text) setzt alle Felder auf `auto`. Danach misst die
+Firmware sofort und veröffentlicht `<base>/state`.
+
+```sh
+mosquitto_pub -t smartgarden/smartgarden/mock/set -m '{"water_mm": 180, "temperature": 31.5}'
+mosquitto_pub -t smartgarden/smartgarden/mock/set -m '{"humidity": null}'   # Sensorfehler
+mosquitto_pub -t smartgarden/smartgarden/mock/set -m reset
+```
+
 ## Hinweise
 
 * Zeitplan: Ist `light_on` < `light_off`, leuchtet das Licht dazwischen; sonst über Mitternacht.
   Gleiche Zeiten = Zeitplan wirkt nicht.
 * Die Uhrzeit wird in der RTC (UTC) gehalten. Zeitzone wird im Portal als POSIX-TZ eingestellt
   (Standard `CET-1CEST,M3.5.0,M10.5.0/3`). NTP-Sync beim Verbinden, täglich und per Button.
-* Die TDS-Temperaturkompensation nutzt die Lufttemperatur des ENS210 als Näherung, da kein
+* Die TDS-Temperaturkompensation nutzt die Lufttemperatur des Klimasensors (ENS210) als Näherung, da kein
   Wassertemperatursensor verbaut ist.
 * Richtwerte für Kräuter: EC 1,0–1,6 mS/cm (ca. 500–800 ppm).

@@ -14,6 +14,9 @@
 
 Pins, PWM-Frequenz, Invertierung des PWM-Signals und das GitHub-Repo für Updates lassen sich unter
 `idf.py menuconfig` → *Smart Garden* ändern.
+Welche Treiber für Klimasensor, RTC, Wasserstand und TDS eingebaut werden, steht unter
+`idf.py menuconfig` → *Smart Garden → Hardware drivers* (Standard: die Bauteile oben, siehe
+[Aufbau](#aufbau-treiber-und-tests)).
 
 ## Bauen und flashen
 
@@ -25,6 +28,29 @@ idf.py set-target esp32   # nur beim ersten Mal
 idf.py build
 idf.py -p /dev/ttyUSB0 flash monitor
 ```
+
+### Ohne Sensoren testen (Mock-Treiber)
+
+Die Firmware läuft auch auf einem nackten ESP32-Devkit ohne Sensoren, RTC und PSRAM. Klimasensor,
+Wasserstand, TDS und RTC werden dann simuliert:
+
+```sh
+cd firmware
+idf.py -B build-mock -D SDKCONFIG=build-mock/sdkconfig \
+       -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.mock" build
+idf.py -B build-mock -p /dev/ttyUSB0 flash monitor
+```
+
+* Temperatur und Luftfeuchte folgen einer Tageskurve, Wasserstand und TDS-Spannung sind fest
+  (einstellbar unter *Component config → Smart Garden: mock drivers*).
+* Per MQTT lassen sich Werte vorgeben oder Sensorfehler simulieren, z. B. um Automationen in Home
+  Assistant zu testen: `<base>/mock/set`, siehe [`docs/mqtt.md`](../docs/mqtt.md#mock-werte-basemockset-nur-mock-builds).
+* Die Mock-RTC nutzt den RTC-Timer des ESP32: Die Uhrzeit überlebt Neustarts und OTA-Updates, nach
+  einem Stromausfall wartet die Firmware wie mit leerer RTC-Batterie auf NTP.
+* Die LED-PWM liegt weiter auf GPIO 19, dort kann zum Testen eine LED hängen.
+* Die CI baut das Mock-Image bei jedem Push mit (Artefakt `smartgarden-<version>-mock`). Es
+  meldet sich wie ein normaler Garten bei Home Assistant. Deshalb auf einem Testgerät einen anderen
+  Namen im Portal vergeben und das Image nicht auf den echten Garten spielen.
 
 ## Einrichtung
 
@@ -126,6 +152,55 @@ das GitHub Release an:
 * `smartgarden.bin` – App-Image für OTA-Updates
 * `smartgarden-full.bin` – komplettes Flash-Image ab Adresse 0x0 (Bootloader, Partitionstabelle, App)
   für die Erstinstallation per USB bzw. Web-Flasher
+
+## Aufbau, Treiber und Tests
+
+```
+firmware/
+├── main/                  App: WLAN, Portal, MQTT, OTA, Lichtsteuerung, Sensor-Task
+├── components/
+│   ├── sg_hal/            Schnittstellen sg_climate, sg_rtc, sg_water, sg_tds + Treiberauswahl (Kconfig)
+│   ├── sg_core/           Logik ohne Hardware: Zeitplan/Pause/Override, Sensor-Auswertung, TDS-Formel
+│   ├── sg_ens210/         Klimasensor ENS210            ┐
+│   ├── sg_wsen_hids/      Klimasensor WSEN-HIDS         │ je Schnittstelle wird genau ein Treiber
+│   ├── sg_mcp7940/        RTC MCP7940N                  │ gebaut, gewählt in menuconfig →
+│   ├── sg_vl6180x/        Wasserstand VL6180X           │ Smart Garden → Hardware drivers
+│   ├── sg_tds_adc/        TDS-Sonde am ADC              │
+│   ├── sg_mock/           Mock-Treiber für alle vier    ┘
+│   └── sg_i2c_bus/        gemeinsamer I²C-Bus
+└── test/host/             Unit-Tests für sg_core auf dem PC (ESP-IDF-Linux-Target)
+```
+
+Die App kennt nur die Schnittstellen in `sg_hal` (z. B. `sg_climate.read(&t, &h)`), nie den
+konkreten Chip. Jeder Treiber stellt die Instanz (`sg_climate`, `sg_rtc`, …) bereit, und Kconfig
+entscheidet, welcher Treiber gebaut wird. So kommt die Logik ohne `#ifdef` aus.
+
+**Anderen Sensor nutzen:** Für den Würth Elektronik WSEN-HIDS (2525020210002, I²C 0x44) statt des
+ENS210 in menuconfig *Smart Garden → Hardware drivers → Air temperature/humidity sensor → Wuerth
+Elektronik WSEN-HIDS* wählen. Der Treiber misst mit hoher Wiederholgenauigkeit, prüft die CRC und
+begrenzt die Feuchte wie im Handbuch empfohlen auf 0–100 %. Die Vorgängerversion 2525020210001 (EOL)
+hat ein anderes, registerbasiertes Protokoll und wird nicht unterstützt. Der Treiber ist bisher nur
+gebaut und per Unit-Test geprüft, nicht an echter Hardware. Für einen neuen Sensor eine Komponente
+nach dem Muster von `sg_wsen_hids` anlegen, die `sg_climate` implementiert, und eine Option in
+`main/Kconfig.projbuild` (*Hardware drivers*) ergänzen. Neue Komponenten mit
+`idf.py create-component -C components <name>` anlegen; treiberspezifische Optionen gehören in die
+`Kconfig` der Komponente (siehe `AGENTS.md`).
+
+Warum ein eigener Treiber: In der ESP Component Registry gibt es keinen Treiber für den WSEN-HIDS.
+Alle Sensoren hängen außerdem am selben Bus, den `sg_i2c_bus` mit dem `i2c_master`-Treiber von
+ESP-IDF verwaltet; der Treiber nutzt diesen Bus mit rund 60 Zeilen.
+
+**Unit-Tests** prüfen die Logik in `sg_core` gegen Fake-Treiber: Zeitplan (auch über Mitternacht und
+mit Sommerzeit), manuelles Schalten bis zum nächsten Schaltpunkt, Lichtpause, Sensor-Auswertung bei
+fehlenden oder fehlerhaften Sensoren, TDS-Formel und -Kalibrierung, RTC-Datumsrechnung sowie CRC und Umrechnung des WSEN-HIDS.
+Sie laufen in der CI bei jedem Push und lokal so (auf einem Linux-Rechner, sonst im Docker-Image
+`espressif/idf:v6.1.1`; unter Debian/Ubuntu wird `libbsd-dev` benötigt):
+
+```sh
+cd firmware/test/host
+idf.py --preview set-target linux   # nur beim ersten Mal
+idf.py build && ./build/sg_host_test.elf
+```
 
 ## Partitionen und Kompatibilität mit der Original-Firmware
 

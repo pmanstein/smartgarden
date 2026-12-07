@@ -60,4 +60,61 @@ menu "Smart Garden"
         string "Setup access point SSID prefix"
         default "SmartGarden-"
 
+    # Which driver implements each hardware interface (components/sg_hal).
+    # Defaults: the parts of the Smart Garden. Mock drivers let the firmware
+    # run on a bare ESP32 (sdkconfig.defaults.mock).
+    menu "Hardware drivers"
+
+        choice SG_CLIMATE
+            prompt "Air temperature/humidity sensor"
+            default SG_CLIMATE_ENS210
+            help
+                Driver behind sg_climate (sg_climate.h).
+
+            config SG_CLIMATE_ENS210
+                bool "ScioSense ENS210 (I2C 0x43, original hardware)"
+            config SG_CLIMATE_WSEN_HIDS
+                bool "Wuerth Elektronik WSEN-HIDS 2525020210002 (I2C 0x44)"
+            config SG_CLIMATE_MOCK
+                bool "Mock (simulated daily curve, settable via MQTT)"
+        endchoice
+
+        choice SG_RTC
+            prompt "Real time clock"
+            default SG_RTC_MCP7940
+            help
+                Driver behind sg_rtc (sg_rtc.h).
+
+            config SG_RTC_MCP7940
+                bool "Microchip MCP7940N (I2C 0x6F, original hardware)"
+            config SG_RTC_MOCK
+                bool "Mock (ESP32 RTC timer, survives software resets but not power loss)"
+        endchoice
+
+        choice SG_WATER
+            prompt "Water level sensor"
+            default SG_WATER_VL6180X
+            help
+                Driver behind sg_water (sg_water.h).
+
+            config SG_WATER_VL6180X
+                bool "ST VL6180X time-of-flight (I2C 0x29, original hardware)"
+            config SG_WATER_MOCK
+                bool "Mock (fixed distance, settable via MQTT)"
+        endchoice
+
+        choice SG_TDS
+            prompt "TDS probe"
+            default SG_TDS_ADC
+            help
+                Driver behind sg_tds (sg_tds.h).
+
+            config SG_TDS_ADC
+                bool "Analog probe on ADC1 (SG_PIN_TDS, original hardware)"
+            config SG_TDS_MOCK
+                bool "Mock (fixed voltage, settable via MQTT)"
+        endchoice
+
+    endmenu
+
 endmenu

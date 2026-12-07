@@ -1,7 +1,5 @@
+/* Light control: light_logic (sg_core) plus settings, LED output and locking. */
 #include "light_ctrl.h"
-#include <stdio.h>
-#include <string.h>
-#include <stdlib.h>
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -11,28 +9,32 @@
 
 static const char *TAG = "light";
 
-typedef enum { OVR_NONE, OVR_ON, OVR_OFF } override_t;
-
 static SemaphoreHandle_t s_mtx;
 static light_change_cb_t s_cb;
-static override_t s_override = OVR_NONE;
-static int s_last_sched = -1;      /* last schedule decision, -1 unknown */
+static light_logic_t s_logic = LIGHT_LOGIC_INIT;
 static bool s_out_on;
 static uint8_t s_out_pct = 255;
 static int s_last_pause_min = -1;
 
-static bool schedule_active(const sg_settings_t *c)
+/* Settings lock must be held. */
+static light_cfg_t cfg_load(const sg_settings_t *c)
 {
-    return c->schedule_enabled && clock_valid() && c->on_minute != c->off_minute;
+    return (light_cfg_t){
+        .light_on = c->light_on,
+        .brightness = c->brightness,
+        .schedule_enabled = c->schedule_enabled,
+        .on_minute = c->on_minute,
+        .off_minute = c->off_minute,
+        .pause_until = c->pause_until,
+    };
 }
 
-static bool schedule_wants_on(const sg_settings_t *c, time_t now)
+/* Settings lock must be held. Only fields the logic may change. */
+static void cfg_store(sg_settings_t *c, const light_cfg_t *lc)
 {
-    struct tm lt;
-    localtime_r(&now, &lt);
-    int m = lt.tm_hour * 60 + lt.tm_min;
-    if (c->on_minute < c->off_minute) return m >= c->on_minute && m < c->off_minute;
-    return m >= c->on_minute || m < c->off_minute; /* across midnight */
+    c->light_on = lc->light_on;
+    c->brightness = lc->brightness;
+    c->pause_until = lc->pause_until;
 }
 
 /* Must hold s_mtx. Returns true if something visible changed. */
@@ -41,43 +43,31 @@ static bool evaluate(void)
     sg_settings_t *c = settings_get();
     time_t now = time(NULL);
     bool changed = false;
+    light_out_t o;
 
     settings_lock();
-    if (c->pause_until && now >= c->pause_until) {
+    light_cfg_t lc = cfg_load(c);
+    light_logic_eval(&s_logic, &lc, now, clock_valid(), &o);
+    if (o.pause_expired) {
         ESP_LOGI(TAG, "pause finished");
-        c->pause_until = 0;
+        cfg_store(c, &lc);
         settings_save();
         changed = true;
     }
-    bool active = schedule_active(c);
-    int sched = active ? schedule_wants_on(c, now) : -1;
-    if (sched != s_last_sched) {
-        if (s_last_sched != -1 && s_override != OVR_NONE) {
-            ESP_LOGI(TAG, "schedule edge, manual override cleared");
-        }
-        s_override = OVR_NONE;
-        s_last_sched = sched;
-    }
-    bool want;
-    if (c->pause_until) want = false;
-    else if (s_override != OVR_NONE) want = (s_override == OVR_ON);
-    else if (active) want = sched;
-    else want = c->light_on;
-    uint8_t pct = want ? c->brightness : 0;
-    int pause_min = c->pause_until ? (int)((c->pause_until - now + 59) / 60) : 0;
+    if (o.override_cleared) ESP_LOGI(TAG, "schedule edge, manual override cleared");
     settings_unlock();
 
-    if (pct != s_out_pct) {
-        led_set(pct);
-        s_out_pct = pct;
+    if (o.pct != s_out_pct) {
+        led_set(o.pct);
+        s_out_pct = o.pct;
         changed = true;
     }
-    if (want != s_out_on) {
-        s_out_on = want;
+    if (o.on != s_out_on) {
+        s_out_on = o.on;
         changed = true;
     }
-    if (pause_min != s_last_pause_min) {
-        s_last_pause_min = pause_min;
+    if (o.pause_min != s_last_pause_min) {
+        s_last_pause_min = o.pause_min;
         changed = true;
     }
     return changed;
@@ -108,14 +98,12 @@ void light_ctrl_set(bool on, int brightness)
     xSemaphoreTake(s_mtx, portMAX_DELAY);
     sg_settings_t *c = settings_get();
     settings_lock();
-    if (brightness == 0) on = false;
-    if (brightness > 0) c->brightness = brightness > 100 ? 100 : brightness;
-    if (on) c->pause_until = 0;
-    if (schedule_active(c)) s_override = on ? OVR_ON : OVR_OFF;
-    c->light_on = on;
+    light_cfg_t lc = cfg_load(c);
+    light_logic_manual(&s_logic, &lc, on, brightness, clock_valid());
+    cfg_store(c, &lc);
     settings_save();
     settings_unlock();
-    ESP_LOGI(TAG, "manual %s, brightness %u", on ? "ON" : "OFF", c->brightness);
+    ESP_LOGI(TAG, "manual %s, brightness %u", lc.light_on ? "ON" : "OFF", c->brightness);
     xSemaphoreGive(s_mtx);
     s_out_pct = 255; /* force re-apply */
     run();
@@ -128,7 +116,7 @@ void light_ctrl_set_brightness(int b)
         return;
     }
     settings_lock();
-    settings_get()->brightness = b > 100 ? 100 : b;
+    settings_get()->brightness = light_logic_clamp_brightness(b);
     settings_save();
     settings_unlock();
     run();
@@ -136,8 +124,7 @@ void light_ctrl_set_brightness(int b)
 
 void light_ctrl_pause(int minutes)
 {
-    if (minutes < 0) minutes = 0;
-    if (minutes > 24 * 60) minutes = 24 * 60;
+    minutes = light_logic_clamp_pause(minutes);
     settings_lock();
     settings_get()->pause_until = minutes ? time(NULL) + (time_t)minutes * 60 : 0;
     if (!clock_valid() && minutes) {
@@ -152,7 +139,7 @@ void light_ctrl_pause(int minutes)
 static void sched_changed(void)
 {
     settings_save();
-    s_last_sched = -2; /* force re-evaluation without override */
+    light_logic_schedule_changed(&s_logic); /* force re-evaluation without override */
 }
 
 void light_ctrl_set_schedule(bool en)
@@ -195,16 +182,4 @@ void light_ctrl_get(light_state_t *o)
     o->on_minute = c->on_minute;
     o->off_minute = c->off_minute;
     settings_unlock();
-}
-
-int light_parse_time(const char *s)
-{
-    int h, m, sec = 0;
-    if (!s) return -1;
-    /* Accept a full ISO datetime too: use the part after 'T'. */
-    const char *t = strchr(s, 'T');
-    if (t) s = t + 1;
-    if (sscanf(s, "%d:%d:%d", &h, &m, &sec) < 2) return -1;
-    if (h < 0 || h > 23 || m < 0 || m > 59) return -1;
-    return h * 60 + m;
 }
